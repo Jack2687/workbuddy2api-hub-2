@@ -6737,10 +6737,11 @@ def normalise_import_row(row, realm=None):
     # is milliseconds, which normalize_epoch() below converts to seconds.
     if (isinstance(row, dict) and "access_token" in row
             and "accessToken" not in row):
+        auth_raw = row.get("auth_raw") if isinstance(row.get("auth_raw"), dict) else {}
         row = {
             "uid": row.get("uid"),
             "nickname": row.get("nickname") or row.get("email") or "",
-            "domain": row.get("domain"),
+            "domain": row.get("domain") or auth_raw.get("domain"),
             "accessToken": row.get("access_token"),
             "refreshToken": row.get("refresh_token"),
             "expiresAt": row.get("expires_at"),

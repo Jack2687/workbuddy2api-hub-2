@@ -216,20 +216,19 @@ html:not([data-lang="en"]) #modelsTable .model-desc-en{display:none}
 #modelsTable td.model-id-cell b{overflow:hidden;text-overflow:ellipsis}
 th,td{text-align:right;padding:9px 12px;border-bottom:1px solid var(--line);
   font-variant-numeric:tabular-nums;vertical-align:middle}
-th{color:var(--dim);font-weight:600;font-size:12px;white-space:nowrap;background:var(--panel2)}
+th{color:var(--dim);font-weight:600;font-size:12px;white-space:nowrap;background:var(--panel2);text-align:center}
 /* 积分扣减 / 获取历史：外层容器自己纵向滚动，表头不钉住的话滑到下面就看不出
    哪列是哪列。表头本来就有 --panel2 底色（不透明），加 sticky 即可盖住滚上来的行。 */
 #creditHistoryTable thead th,#creditGrantsTable thead th{position:sticky;top:0;z-index:2;
   box-shadow:inset 0 -1px 0 var(--line)}
 th:first-child{border-top-left-radius:8px;border-bottom-left-radius:8px}
 th:last-child{border-top-right-radius:8px;border-bottom-right-radius:8px}
-th:first-child,td:first-child{text-align:left}
+td:first-child{text-align:left}
 /* 说明/参数等文本列保持左对齐，避免全局数值右对齐产生大块空白 */
-#growthTable th:nth-child(2),#growthTable td:nth-child(2),
-#growthTable th:nth-child(5),#growthTable td:nth-child(5),
-#mcpToolList table th,#mcpToolList table td,
-#mediaModelsList table th:nth-child(1),#mediaModelsList table td:nth-child(1),
-#mediaModelsList table th:nth-child(2),#mediaModelsList table td:nth-child(2){text-align:left}
+#growthTable td:nth-child(2),
+#growthTable td:nth-child(5),
+#mcpToolList table td,
+#mediaModelsList table td:nth-child(1),#mediaModelsList table td:nth-child(2){text-align:left}
 #setRollbackRows td[colspan="5"]{text-align:center;padding:16px 12px}
 .page-nav-top.is-hidden{display:none!important}
 .btn-warn{
@@ -431,13 +430,14 @@ table.account-cards td[data-label="账号"] .cool-pill{display:block;width:100%;
 @media (min-width:641px){
   /* 表格跟随容器，窄屏在表内横向滚动。这里给「账号 → 用量」
      写的是最小保底宽度；宽屏由下面的媒体查询按比例覆盖。 */
-  table.account-cards{table-layout:fixed;width:100%;min-width:1096px}
+  table.account-cards{table-layout:fixed;width:100%;min-width:1180px}
   table.account-cards col.acct-col-check{width:32px}
   table.account-cards col.acct-col-version{width:62px}
   table.account-cards col.acct-col-name{width:104px}
   table.account-cards col.acct-col-tags{width:132px}
   table.account-cards col.acct-col-status{width:54px}
-  table.account-cards col.acct-col-activity{width:84px}
+  table.account-cards col.acct-col-task{width:52px}
+  table.account-cards col.acct-col-activity{width:144px}
   table.account-cards col.acct-col-egress{width:82px}
   table.account-cards col.acct-col-weight{width:52px}
   table.account-cards col.acct-col-reserve{width:60px}
@@ -447,6 +447,7 @@ table.account-cards td[data-label="账号"] .cool-pill{display:block;width:100%;
   table.account-cards col.acct-col-actions{width:252px}
   table.account-cards td[data-label="账号"] .acct-name-row{justify-content:center}
   table.account-cards td[data-label="账号"] .acct-err{justify-content:center}
+  table.account-cards td[data-label="今日活动"],table.account-cards td[data-label="任务"]{white-space:nowrap}
   /* 桌面标签列收成居中对齐的 2×2 胶囊网格：第一列「号池 / + 禁用模型」，第二列「分组 / 备注」。 */
   table.account-cards td[data-label="标签"] .acct-chip-row{
     display:inline-grid;grid-template-columns:repeat(2,minmax(0,max-content));
@@ -507,6 +508,7 @@ table.account-cards td[data-label="账号"] .cool-pill{display:block;width:100%;
 @media (max-width:640px){
   table.account-cards{min-width:0!important;table-layout:auto}
   table.account-cards col{width:auto!important}
+  .acct-activity-row{flex-wrap:wrap}
   table.account-cards th:nth-child(1),
   table.account-cards th:nth-child(2),
   table.account-cards td:nth-child(1),
@@ -521,7 +523,8 @@ table.account-cards td[data-label="账号"] .cool-pill{display:block;width:100%;
   table.account-cards col.acct-col-name{width:12%}
   table.account-cards col.acct-col-tags{width:22%}
   table.account-cards col.acct-col-status{width:7%}
-  table.account-cards col.acct-col-activity{width:10%}
+  table.account-cards col.acct-col-task{width:5%}
+  table.account-cards col.acct-col-activity{width:12%}
   table.account-cards col.acct-col-egress{width:9%}
   table.account-cards col.acct-col-weight{width:8%}
   table.account-cards col.acct-col-reserve{width:6%}
@@ -614,8 +617,8 @@ button.mini{padding:3px 9px;font-size:11px}
    就吃掉 37px，落在 64px 的格子里（减去 td 左右 12px 只剩 40px）后数字被挤成
    1px 宽——界面上只剩一个箭头、看不到权重值。这里把该列放宽、内边距收到 8px，
    并按 mini 家族收紧触发器的 padding/gap，1-3 位数都留得下。 */
-table.account-cards th:nth-child(6),
-table.account-cards td:nth-child(6){padding-left:8px;padding-right:8px}
+table.account-cards th:nth-child(9),
+table.account-cards td:nth-child(9){padding-left:8px;padding-right:8px}
 table.account-cards td[data-label="权重"] .cs-trigger{padding:3px 6px;gap:4px}
 table.account-cards td[data-label="权重"] .cs-arrow{margin-left:0}
 table.account-cards .acct-reserve-input{width:52px;max-width:100%;padding:3px 4px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--fg);font-size:12px;text-align:center;box-sizing:border-box;font-family:inherit}
@@ -686,7 +689,9 @@ table.account-cards tr.acct-group-row td::before{content:none}
 /* 标签 / 分组这一列里的胶囊流：号池 + 分组 + 备注（移动端含状态胶囊）。 */
 .acct-chip-row{display:flex;align-items:center;gap:4px 6px;flex-wrap:wrap;margin-top:0}
 .acct-chip-row .badge{margin-left:0!important}
-/* 活动 + 任务开关紧凑堆叠；保留 .acct-task-mobile 供活动单测精确剥离。 */
+/* 活动横排短标签容器。 */
+.acct-activity-row{display:inline-flex;flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:center;gap:4px}
+/* 兼容旧类名。 */
 .acct-task-mobile{display:flex;justify-content:center;margin-top:4px}
 /* 禁用模型标签：已设禁用时常驻橙色，未设时作为标签胶囊常驻显示方便直接点选。 */
 .acct-deny-chip{font-size:10px;line-height:1.35;margin-top:3px;cursor:pointer;text-align:left;word-break:break-word}
@@ -1240,47 +1245,50 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     display:inline-flex;align-items:center;justify-content:center;
     height:22px;padding:1px 8px!important;font-size:10px!important;line-height:18px;box-sizing:border-box;
   }
-  /* 移动端账号卡「今日活动」（第 6 列）行内化：标签、状态徽章与任务开关同排。 */
-  table.account-cards td:nth-child(6){order:4;grid-column:span 6;justify-content:flex-start;
-    align-items:center;flex-wrap:wrap;gap:4px 6px}
+  /* 移动端账号卡：任务（第 6 列）与活动（第 7 列）同行并排。 */
+  table.account-cards td:nth-child(6){order:4;grid-column:span 2;justify-content:flex-start;
+    align-items:center;flex-wrap:nowrap;gap:4px}
   table.account-cards td:nth-child(6)::before{font-size:10px}
+  table.account-cards td:nth-child(7){order:4;grid-column:span 4;justify-content:flex-start;
+    align-items:center;flex-wrap:wrap;gap:4px 6px}
+  table.account-cards td:nth-child(7)::before{font-size:10px}
   .acct-task-mobile{display:inline-flex;margin-top:0;margin-left:2px}
-  /* 出口（第 7 列）与权重（第 8 列）并成一行：出口下拉在前、权重在后。 */
-  table.account-cards td:nth-child(7),
-  table.account-cards td:nth-child(8){order:5;flex-direction:row;align-items:center;
+  /* 出口（第 8 列）与权重（第 9 列）并成一行：出口下拉在前、权重在后。 */
+  table.account-cards td:nth-child(8),
+  table.account-cards td:nth-child(9){order:5;flex-direction:row;align-items:center;
     justify-content:flex-start;gap:4px;min-width:0;min-height:36px}
-  table.account-cards td:nth-child(7){grid-column:span 3}
   table.account-cards td:nth-child(8){grid-column:span 3}
-  table.account-cards td:nth-child(8)::before{content:'权重';white-space:nowrap;flex-shrink:0}
-  table.account-cards td:nth-child(7)::before{white-space:nowrap;flex-shrink:0}
-  table.account-cards td:nth-child(7) .cs-wrap,
-  table.account-cards td:nth-child(8) .cs-wrap{display:block;width:auto;flex:1 1 0;min-width:0}
-  table.account-cards td:nth-child(7) .cs-trigger,
-  table.account-cards td:nth-child(8) .cs-trigger{
+  table.account-cards td:nth-child(9){grid-column:span 3}
+  table.account-cards td:nth-child(9)::before{content:'权重';white-space:nowrap;flex-shrink:0}
+  table.account-cards td:nth-child(8)::before{white-space:nowrap;flex-shrink:0}
+  table.account-cards td:nth-child(8) .cs-wrap,
+  table.account-cards td:nth-child(9) .cs-wrap{display:block;width:auto;flex:1 1 0;min-width:0}
+  table.account-cards td:nth-child(8) .cs-trigger,
+  table.account-cards td:nth-child(9) .cs-trigger{
     min-height:34px;height:34px;padding:0 8px!important;box-sizing:border-box;
   }
-  table.account-cards td:nth-child(7) .slot-select{width:auto;max-width:none;min-height:34px;height:34px;flex:1 1 auto;min-width:0}
-  table.account-cards td:nth-child(8) .mini-select{min-height:34px;height:34px;padding:0 6px;align-self:center}
-  /* 保留积分覆盖（第 9 列）：独立一行，「保留积分」标签在前，数字输入框在后。 */
-  table.account-cards td:nth-child(9){order:6;grid-column:span 6;flex-direction:row;align-items:center;
+  table.account-cards td:nth-child(8) .slot-select{width:auto;max-width:none;min-height:34px;height:34px;flex:1 1 auto;min-width:0}
+  table.account-cards td:nth-child(9) .mini-select{min-height:34px;height:34px;padding:0 6px;align-self:center}
+  /* 保留积分覆盖（第 10 列）：独立一行，「保留积分」标签在前，数字输入框在后。 */
+  table.account-cards td:nth-child(10){order:6;grid-column:span 6;flex-direction:row;align-items:center;
     justify-content:flex-start;gap:6px;min-width:0;min-height:36px}
-  table.account-cards td:nth-child(9)::before{content:'保留积分';white-space:nowrap;flex-shrink:0}
-  table.account-cards td:nth-child(9) .acct-reserve-input{width:110px;min-height:34px;height:34px;text-align:left;padding:0 8px}
-  /* 积分（第 10 列）、总用量（第 11 列）与今日用量（第 12 列）：三格等宽并排。 */
-  table.account-cards td:nth-child(10),
+  table.account-cards td:nth-child(10)::before{content:'保留积分';white-space:nowrap;flex-shrink:0}
+  table.account-cards td:nth-child(10) .acct-reserve-input{width:110px;min-height:34px;height:34px;text-align:left;padding:0 8px}
+  /* 积分（第 11 列）、总用量（第 12 列）与今日用量（第 13 列）：三格等宽并排。 */
   table.account-cards td:nth-child(11),
-  table.account-cards td:nth-child(12){order:7;grid-column:span 2;
+  table.account-cards td:nth-child(12),
+  table.account-cards td:nth-child(13){order:7;grid-column:span 2;
     flex-direction:column;align-items:center;justify-content:center;gap:2px;
     padding:6px 4px;min-height:48px;
     background:var(--panel2);border-radius:8px;text-align:center}
-  table.account-cards td:nth-child(10) .credit-stack{width:100%;align-items:center}
-  table.account-cards td:nth-child(10) .credit-main,
-  table.account-cards td:nth-child(10) .credit-meta{justify-content:center}
-  table.account-cards td:nth-child(11) .acct-usage-stack,
-  table.account-cards td:nth-child(12) .acct-usage-stack{width:100%;align-items:center}
-  table.account-cards td:nth-child(10)::before{content:none}
-  table.account-cards td:nth-child(11)::before{content:'总用量';font-size:10px;color:var(--dim)}
-  table.account-cards td:nth-child(12)::before{content:'今日用量';font-size:10px;color:var(--dim)}
+  table.account-cards td:nth-child(11) .credit-stack{width:100%;align-items:center}
+  table.account-cards td:nth-child(11) .credit-main,
+  table.account-cards td:nth-child(11) .credit-meta{justify-content:center}
+  table.account-cards td:nth-child(12) .acct-usage-stack,
+  table.account-cards td:nth-child(13) .acct-usage-stack{width:100%;align-items:center}
+  table.account-cards td:nth-child(11)::before{content:none}
+  table.account-cards td:nth-child(12)::before{content:'总用量';font-size:10px;color:var(--dim)}
+  table.account-cards td:nth-child(13)::before{content:'今日用量';font-size:10px;color:var(--dim)}
   table.account-cards td.acct-actions{order:8;grid-column:span 6;justify-content:flex-start}
   table.account-cards td.acct-actions::before{content:none}
   /* 操作区在手机上是「一条自动换行的按钮流」：两行容器的 .acct-actions-row 用
@@ -2713,11 +2721,17 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     "等待超过 30 秒，已取消切换。现有请求继续运行。": "Switch cancelled after 30 seconds. Existing requests are still running.",
     "存在未决账单，请先核对账本。新的原生请求已暂停。": "Unresolved settlements need review. New native requests are paused.",
     "核销未决账单并解锁": "Clear unresolved & unlock",
+    "清除待核对记录": "Clear review records",
     "存在未决账单时请先核对账本与最近请求，确认后可解除暂停锁。": "Review the ledger and recent requests before clearing the unresolved lock.",
+    "存在用量待核对记录，核对最近请求后可一键清除以释放预留额度。": "There are usage review records. Verify recent requests, then clear them to release reserved quota.",
     "确定核销未决账单并恢复 Go 原生请求？请先确认账本与最近请求。": "Clear unresolved entries and unlock Go native requests? Make sure you have reviewed the ledger and recent requests first.",
+    "确定清除用量待核对记录并释放预留额度？请先核对最近请求。": "Clear usage review records and release reserved quota? Please verify recent requests first.",
     "正在核销未决账单…": "Clearing unresolved entries…",
+    "正在清除待核对记录…": "Clearing review records…",
     "已核销未决账单并解除锁定。": "Unresolved entries cleared and lock released.",
+    "已清除待核对记录。": "Review records cleared.",
     "核销未决账单失败，请检查运行日志。": "Failed to clear unresolved entries. Check the logs.",
+    "清除待核对记录失败，请检查运行日志。": "Failed to clear review records. Check the logs.",
     "未启用原生路由": "Native route disabled",
     "其他兼容入口": "Other routes",
     "请求格式": "Request format",
@@ -4682,6 +4696,16 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '该账号已参与任务': 'Tasks enabled for this account',
     '该账号已停止任务': 'Tasks disabled for this account',
     '任务开': 'Tasks on',
+    '开': 'On',
+    '关': 'Off',
+    '加油站 ✓': 'Gas ✓',
+    '加油站 ✕': 'Gas ✕',
+    '加油站 —': 'Gas —',
+    '成长 ✓': 'Growth ✓',
+    '成长 —': 'Growth —',
+    '签到 ✓': 'Check-in ✓',
+    '签到 ✕': 'Check-in ✕',
+    '签到 —': 'Check-in —',
     '任务关': 'Tasks off',
     '账号当日消耗的 token 达到该值后暂停接单，请求自动切到其他账号；本地时间 0 点后自动恢复。填 0 表示不限（不限额）；与「保留积分」各自独立，任一命中都会暂停接单。': 'Once the token use of an account for the day reaches this, it stops taking orders and requests switch to other accounts; it recovers after local midnight. 0 means no limit; it is independent of Reserved credits, and either one pauses order taking.',
     '账号当日消费的积分达到该值后，只允许请求免费模型（目录中标记为 x0.00 的模型），需要花费积分的模型自动切到其他账号；本地时间 0 点后自动恢复。填 0 表示关闭（默认）。': 'Once the credit spend of an account for the day reaches this, only free models are allowed (those marked x0.00 in the catalog) and models that cost credits switch to other accounts; it recovers after local midnight. 0 turns it off (default).',
@@ -5514,11 +5538,17 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     "等待超过 30 秒，已取消切换。现有请求继续运行。": "等待超過 30 秒，已取消切換。現有請求繼續執行。",
     "存在未决账单，请先核对账本。新的原生请求已暂停。": "存在未決帳單，請先核對帳本。新的原生請求已暫停。",
     "核销未决账单并解锁": "核銷未決帳單並解鎖",
+    "清除待核对记录": "清除待核對紀錄",
     "存在未决账单时请先核对账本与最近请求，确认后可解除暂停锁。": "存在未決帳單時請先核對帳本與最近請求，確認後可解除暫停鎖。",
+    "存在用量待核对记录，核对最近请求后可一键清除以释放预留额度。": "存在用量待核對紀錄，核對最近請求後可一鍵清除以釋放預留額度。",
     "确定核销未决账单并恢复 Go 原生请求？请先确认账本与最近请求。": "確定核銷未決帳單並恢復 Go 原生請求？請先確認帳本與最近請求。",
+    "确定清除用量待核对记录并释放预留额度？请先核对最近请求。": "確定清除用量待核對紀錄並釋放預留額度？請先核對最近請求。",
     "正在核销未决账单…": "正在核銷未決帳單…",
+    "正在清除待核对记录…": "正在清除待核對紀錄…",
     "已核销未决账单并解除锁定。": "已核銷未決帳單並解除鎖定。",
+    "已清除待核对记录。": "已清除待核對紀錄。",
     "核销未决账单失败，请检查运行日志。": "核銷未決帳單失敗，請檢查執行日誌。",
+    "清除待核对记录失败，请检查运行日志。": "清除待核對紀錄失敗，請檢查執行日誌。",
     "未启用原生路由": "未啟用原生路由",
     "其他兼容入口": "其他相容入口",
     "请求格式": "請求格式",
@@ -7657,6 +7687,7 @@ html[data-ui="next"] main table th{
   background:var(--panel2)!important;color:var(--dim)!important;font-size:10px!important;
   font-weight:700!important;letter-spacing:.03em;text-transform:none;
   padding:9px 12px!important;border-bottom:1px solid var(--line)!important;white-space:nowrap;
+  text-align:center!important;vertical-align:middle;
 }
 html[data-ui="next"] main table td{
   padding:10px 12px!important;border-bottom:1px solid var(--line)!important;color:var(--fg);
@@ -11192,24 +11223,27 @@ footer .log-path summary{cursor:pointer;color:var(--accent)}
   #accounts table.account-cards col.acct-col-actions{width:252px}
   #accounts table.account-cards col.acct-col-check{width:32px}
   #accounts table.account-cards col.acct-col-version{width:62px}
-  #accounts table.account-cards col.acct-col-activity{width:80px}
+  #accounts table.account-cards col.acct-col-status{width:64px}
+  #accounts table.account-cards col.acct-col-task{width:52px}
+  #accounts table.account-cards col.acct-col-activity{width:144px}
   #accounts table.account-cards col.acct-col-weight{width:50px}
   #accounts table.account-cards col.acct-col-reserve{width:60px}
   #accounts table.account-cards col.acct-col-tags{width:126px}
   #accounts.hide-col-2 table.account-cards :is(th,td):nth-child(3){left:32px}
-  #accounts table.account-cards :is(td,th):nth-child(9){padding-inline:3px!important}
+  #accounts table.account-cards :is(td,th):nth-child(10){padding-inline:3px!important}
   #accounts table.account-cards td:nth-child(2){white-space:normal!important;overflow-wrap:anywhere}
-  #accounts table.account-cards td:nth-child(7) .cs-trigger{min-width:0;padding-inline:4px}
+  #accounts table.account-cards td:nth-child(8) .cs-trigger{min-width:0;padding-inline:4px}
   #accounts table.account-cards td:nth-child(5) .badge{white-space:normal;max-width:100%;overflow-wrap:anywhere}
   #accounts table.account-cards .acct-usage-sub{white-space:nowrap}
   #accounts table.account-cards .acct-name-row{justify-content:flex-start}
-  #accounts table.account-cards th:nth-child(3){text-align:left!important;padding-left:12px!important}
+  #accounts table.account-cards th:nth-child(3){text-align:center!important}
   #accounts table.account-cards button.pulse-name{font-size:13px!important}
   #accounts table.account-cards .acct-actions-row button{padding-inline:6px!important}
   #accounts table.account-cards .acct-actions-row{align-items:center}
   #accounts table.account-cards th{white-space:normal!important;overflow-wrap:anywhere}
   #accounts table.account-cards :is(.badge,.note-chip){font-size:10.5px!important}
-  #accounts table.account-cards td:nth-child(6) .badge{padding-inline:4px!important}
+  #accounts table.account-cards td:nth-child(6) .badge{padding-inline:5px!important}
+  #accounts table.account-cards td:nth-child(7) .badge{padding-inline:5px!important}
   #accounts table.account-cards td:nth-child(5) .badge{padding-inline:5px!important}
   #accounts table.account-cards td:nth-child(3){padding-inline:10px!important}
   #accounts table.account-cards .acct-actions-row{gap:4px}
@@ -11220,8 +11254,9 @@ footer .log-path summary{cursor:pointer;color:var(--accent)}
   #accounts.hide-col-7 :is(col,th,td:not([colspan])):nth-child(7){display:none!important}
   #accounts.hide-col-8 :is(col,th,td:not([colspan])):nth-child(8){display:none!important}
   #accounts.hide-col-9 :is(col,th,td:not([colspan])):nth-child(9){display:none!important}
-  #accounts.hide-col-11 :is(col,th,td:not([colspan])):nth-child(11){display:none!important}
+  #accounts.hide-col-10 :is(col,th,td:not([colspan])):nth-child(10){display:none!important}
   #accounts.hide-col-12 :is(col,th,td:not([colspan])):nth-child(12){display:none!important}
+  #accounts.hide-col-13 :is(col,th,td:not([colspan])):nth-child(13){display:none!important}
 }
 #quickDialog,#columnDialog,#raccoonColumnDialog,#codeartsColumnDialog{background:var(--panel);color:var(--fg);border:1px solid var(--line);box-shadow:0 24px 80px #11182733;border-radius:18px;width:min(560px,94vw);max-height:85dvh;padding:18px;margin:10vh auto auto;box-sizing:border-box}
 #columnDialog,#raccoonColumnDialog,#codeartsColumnDialog{width:min(420px,94vw)}
@@ -11327,6 +11362,7 @@ footer .log-path summary{cursor:pointer;color:var(--accent)}
 #gatewayWizard .gw-rollback strong {display:block; margin-top:4px; color:var(--fg); font-size:12.5px}
 #gatewayWizard footer {display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:16px}
 #gatewayWizard button,#gwReview {min-height:40px;white-space:normal}
+#gwReview {margin-top:12px}
 #gatewayWizard [hidden],#gwReview[hidden] {display:none!important}
 @media(max-width:560px){
   #gatewayWizard dl.gw-env {grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -11388,7 +11424,7 @@ footer .log-path summary{cursor:pointer;color:var(--accent)}
   #codeartsAccounts table.codearts-table th,
   #codeartsAccounts table.codearts-table td{padding:8px 6px!important;vertical-align:middle!important}
   #codeartsAccounts table.codearts-table th{text-align:center}
-  #codeartsAccounts table.codearts-table th:nth-child(2){text-align:left}
+  #codeartsAccounts table.codearts-table th:nth-child(2){text-align:center}
   #codeartsAccounts table.codearts-table th:last-child,
   #codeartsAccounts table.codearts-table td.cc-actions{padding:6px 3px!important;white-space:normal!important}
   #codeartsAccounts table.codearts-table col.cc-check{width:30px}
@@ -15093,7 +15129,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
 
       <section id="kernelPanel" data-cat="system" data-settings-group="kernel">
 <!--wb-panel:kernel.html-->
-<button type="button" id="gwReview" data-no-i18n hidden></button>
+<button type="button" id="gwReview" class="sec" data-no-i18n hidden>重新打开升级与内核向导</button>
 <!--wb-panel:selftest.html-->
 <!--wb-panel:monitor.html-->
       </section>
@@ -20939,7 +20975,7 @@ const SORT_COL_KINDS = {
   analyticsKeyTable: ['text', 'text', 'num', 'num', 'num', 'num', 'num', null],
   perfMatrix:       ['text', 'text', 'text', 'num', 'num', 'num', 'num', 'num',
                      'num', 'num', 'num', 'num', 'num'],
-  accounts:         [null, 'text', 'text', 'text', 'text', 'text', null, null, 'num', 'num', 'num', 'num', null],
+  accounts:         [null, 'text', 'text', 'text', 'text', 'text', 'text', null, null, 'num', 'num', 'num', 'num', null],
   raccoonAccountsTable: [null, 'text', 'text', 'text', 'text', null, null, 'num', 'num', 'num', 'num', null],
   codeartsAccountsTable: [null, 'text', 'text', 'text', null, 'num', 'num', 'text', null],
   // 名称 / 代理地址是 <input>（textContent 恒为空串，按它排等于没排）、启用是复选框、
@@ -21777,7 +21813,7 @@ function fmtLeft(seconds){
 const TIP_COOL_HIT = '上游判定该模型额度用满（code 6004）；仅此模型受限，同账号其他模型照常接单';
 const TIP_COOL_PLAIN = '上游临时限流（429），到点自动恢复；仅此模型受限，同账号其他模型照常接单';
 const TIP_LIMIT = '该模型今日 token 用量达到「按模型每日 Token 限额」；仅此模型受限，同账号其他模型照常接单';
-const COOL_ROW_COLS = 13;   // 与 accounts 表头的列数一致（含最左侧勾选列）
+const COOL_ROW_COLS = 14;   // 与 accounts 表头的列数一致（含最左侧勾选列）
 function coolRow(a){
   const list = a && Array.isArray(a.modelCooldowns) ? a.modelCooldowns : [];
   const pills = list.map(c => {
@@ -21886,48 +21922,50 @@ function activityStatusChip(a){
   const status = activityStatusOf(a);
   const uidAttr = esc(String((a && a.uid) || '').replace(/[^\w.@-]/g, ''));
   if(!status.isCn){
-    const badge = (st, label) => {
-      const cls = st.kind === 'ok' ? 'badge ok'
-                : st.kind === 'failed' ? 'badge bad'
-                : st.kind === 'done' ? 'badge ok' : 'badge off';
-      const text = st.kind === 'ok' ? '成功'
-                 : st.kind === 'failed' ? '失败'
-                 : st.kind === 'done' ? '已完成' : '无记录';
-      const tip = st.kind === 'none'
-        ? label + '：今天还没有记录（没有记录不等于失败）'
-        : (label + '：' + st.state
-           + (st.at ? ' · ' + st.at : '')
-           + (st.message ? ' · ' + st.message : ''));
-      return '<span class="' + cls + '" style="cursor:pointer;white-space:nowrap" title="' + esc(tip) + '"'
-        + ' onclick="openActivityHistory(&quot;' + uidAttr + '&quot;)">'
-        + esc(label + ' · ' + text) + '</span>';
-    };
-    return '<div style="display:inline-flex;flex-direction:column;gap:4px;align-items:center">'
-      + badge(status.checkin, '今日签到')
-      + '</div>';
+    const st = status.checkin;
+    const cls = st.kind === 'ok' ? 'badge ok'
+              : st.kind === 'failed' ? 'badge bad'
+              : st.kind === 'done' ? 'badge ok' : 'badge off';
+    const mark = (st.kind === 'ok' || st.kind === 'done') ? '✓'
+               : st.kind === 'failed' ? '✕' : '—';
+    const text = st.kind === 'ok' ? '成功'
+               : st.kind === 'failed' ? '失败'
+               : st.kind === 'done' ? '已完成' : '无记录';
+    const tip = st.kind === 'none'
+      ? '今日签到：今天还没有记录（没有记录不等于失败）'
+      : ('今日签到：' + st.state
+         + (st.at ? ' · ' + st.at : '')
+         + (st.message ? ' · ' + st.message : ''));
+    return '<div class="acct-activity-row">'
+      + '<span class="' + cls + '" style="cursor:pointer;white-space:nowrap" title="' + esc(tip) + '"'
+      + ' onclick="openActivityHistory(&quot;' + uidAttr + '&quot;)">'
+      + esc('签到 ' + mark) + '</span>'
+      + '</div>'
+      + '<span style="display:none">' + esc('今日签到 · ' + text) + '</span>';
   }
 
-  // 国内版双徽章渲染：主徽章保持「今日签到 · 成功/失败/已完成/无记录」，保证历史兼容；副徽章标明「成长计划」连登状态
-  const mainStatus = (status.gas.kind === 'ok') ? {cls: 'badge ok', text: '今日签到 · 成功', tip: status.gas.message}
-                   : (status.gas.kind === 'failed') ? {cls: 'badge bad', text: '今日签到 · 失败', tip: status.gas.message}
-                   : (status.gas.kind === 'done') ? {cls: 'badge ok', text: '今日签到 · 已完成', tip: ''}
-                   : {cls: 'badge off', text: '今日签到 · 无记录', tip: '今天还没有记录'};
+  // 国内版双徽章横排短标签；末尾隐藏节点保持历史兼容。
+  const mainStatus = (status.gas.kind === 'ok') ? {cls: 'badge ok', mark: '✓', text: '今日签到 · 成功', tip: status.gas.message}
+                   : (status.gas.kind === 'failed') ? {cls: 'badge bad', mark: '✕', text: '今日签到 · 失败', tip: status.gas.message}
+                   : (status.gas.kind === 'done') ? {cls: 'badge ok', mark: '✓', text: '今日签到 · 已完成', tip: ''}
+                   : {cls: 'badge off', mark: '—', text: '今日签到 · 无记录', tip: '今天还没有记录'};
 
   const gasTip = 'Buddy加油站领取：' + (status.gas.state === '已领' ? '今日已领' : status.gas.state)
                + (status.gas.at ? ' · ' + status.gas.at : '')
                + (mainStatus.tip ? ' · ' + mainStatus.tip : '');
 
-  const stkCls = (status.streak.kind === 'done') ? 'badge ok' : 'badge off';
+  const stkDone = status.streak.kind === 'done';
+  const stkCls = stkDone ? 'badge ok' : 'badge off';
   const stkTip = '成长计划连登活跃：' + status.streak.state
                + (status.streak.at ? ' · ' + status.streak.at : '');
 
-  return '<div style="display:inline-flex;flex-direction:column;gap:4px;align-items:center">'
+  return '<div class="acct-activity-row">'
     + '<span class="' + mainStatus.cls + '" style="cursor:pointer;white-space:nowrap" title="' + esc(gasTip) + '"'
     + ' onclick="openActivityHistory(&quot;' + uidAttr + '&quot;)">'
-    + esc('Buddy 加油站 · ' + status.gas.state) + '</span>'
+    + esc('加油站 ' + mainStatus.mark) + '</span>'
     + '<span class="' + stkCls + '" style="cursor:pointer;white-space:nowrap" title="' + esc(stkTip) + '"'
     + ' onclick="openActivityHistory(&quot;' + uidAttr + '&quot;)">'
-    + esc('成长计划 · ' + (status.streak.kind === 'done' ? '已签到' : '无本地记录')) + '</span>'
+    + esc(stkDone ? '成长 ✓' : '成长 —') + '</span>'
     + '</div>'
     + '<span style="display:none">' + esc(mainStatus.text) + '</span>';
 }
@@ -22366,9 +22404,10 @@ function accountRow(a){
   // 所以桌面与窄屏（grid 下 td[colspan] 已跨满 6 栏）都不用再各自的宽度。
   // 有续行时给账号行打 has-alert：两行是同一块内容，中间不该有分割线（见 CSS）。
   const alertRows = coolRow(a) + limitRow(a);
-  // 任务开关：桌面在 chip 行，窄屏在「今日活动」行。两处共用这一份 HTML。
-  const taskChip = (a.apiKey ? ''
-    : '<span class="badge mini ' + (a.tasksEnabled ? 'ok' : 'off') + '" style="cursor:pointer" title="参与签到 / 成长任务 / 连登管家 / 猫猫旅行；与 API 取号无关，点一下切换" onclick="toggleAccountTasks(&quot;' + uidAttr + '&quot;,' + (!a.tasksEnabled) + ')">任务' + (a.tasksEnabled ? '开' : '关') + '</span>');
+  // 任务开关：独立「任务」列，紧凑单字胶囊（开/关）。
+  const taskChip = (a.apiKey
+    ? '<span class="dim" title="静态 API Key 账号不参与签到和成长任务">—</span>'
+    : '<span class="badge mini ' + (a.tasksEnabled ? 'ok' : 'off') + '" style="cursor:pointer" title="参与签到 / 成长任务 / 连登管家 / 猫猫旅行；与 API 取号无关，点一下切换" onclick="toggleAccountTasks(&quot;' + uidAttr + '&quot;,' + (!a.tasksEnabled) + ')">' + (a.tasksEnabled ? '开' : '关') + '</span>');
   const nameTipParts = [];
   if(a.nickname) nameTipParts.push(String(a.nickname));
   if(a.uid) nameTipParts.push('账号 ID：' + String(a.uid));
@@ -22435,8 +22474,8 @@ function accountRow(a){
     +   '</div>'
     + '</td>'
     + '<td style="text-align:center" data-label="状态">' + state + '</td>'
-    + '<td style="text-align:center" data-label="今日活动">' + activityStatusChip(a)
-    +   '<span class="acct-task-mobile">' + taskChip + '</span></td>'
+    + '<td style="text-align:center;white-space:nowrap" data-label="任务">' + taskChip + '</td>'
+    + '<td style="text-align:center" data-label="今日活动">' + activityStatusChip(a) + '</td>'
     + '<td style="text-align:center" data-label="出口">' + slotSelectHtml(a) + '</td>'
     + '<td style="text-align:center;white-space:nowrap" data-label="权重">'
     +   '<select class="mini-select" title="' + esc(WEIGHT_TIP) + '" onchange="setAccountWeight(&quot;' + uidAttr + '&quot;, this.value, this)">' + weightOpts + '</select></td>'
@@ -23182,7 +23221,7 @@ function accountGroupHeaderRow(name, rows){
       + '<button class="sec mini" onclick="setGroupAccountsEnabled(&quot;' + key + '&quot;, false, this)">本组停用</button>'
       + '<button class="sec mini" onclick="focusAccountGroup(&quot;' + key + '&quot;)">只看此组</button>'
     : '<span class="acct-group-count">未归组的账号没有服务端分组，先给它们设一个分组</span>';
-  return '<tr class="acct-group-row" data-group="' + key + '"><td colspan="13">'
+  return '<tr class="acct-group-row" data-group="' + key + '"><td colspan="14">'
     + '<div class="acct-group-head">'
     +   '<button type="button" class="acct-group-toggle" aria-expanded="' + (collapsed ? 'false' : 'true') + '"'
     +     ' onclick="toggleAccountGroupCollapse(&quot;' + key + '&quot;)">'
@@ -23289,7 +23328,7 @@ function renderAccounts(){
   const tableHtml = body => '<div class="table-wrap"><table class="data-cards account-cards">'
     + '<colgroup>'
     +   '<col class="acct-col-check"><col class="acct-col-version"><col class="acct-col-name">'
-    +   '<col class="acct-col-tags"><col class="acct-col-status"><col class="acct-col-activity">'
+    +   '<col class="acct-col-tags"><col class="acct-col-status"><col class="acct-col-task"><col class="acct-col-activity">'
     +   '<col class="acct-col-egress"><col class="acct-col-weight"><col class="acct-col-reserve"><col class="acct-col-credits">'
     +   '<col class="acct-col-usage"><col class="acct-col-today"><col class="acct-col-actions">'
     + '</colgroup><thead><tr>'
@@ -23300,7 +23339,8 @@ function renderAccounts(){
     + '<th style="text-align:center">账号</th>'
     + '<th style="text-align:center" title="号池、分组、备注与禁用模型">标签</th>'
     + '<th style="text-align:center">状态</th>'
-    + '<th style="text-align:center" title="今日活动与任务开关">活动</th>'
+    + '<th style="text-align:center" title="是否参与签到、成长任务、连登管家、猫猫旅行；点击表头可排序">任务</th>'
+    + '<th style="text-align:center" title="今日签到与成长活动状态（点击徽章查看历史）">活动</th>'
     + '<th style="text-align:center">出口</th>'
     + '<th style="text-align:center">权重</th>'
     + '<th style="text-align:center" title="' + esc(RESERVE_OVERRIDE_TIP) + '">保留积分</th>'
@@ -24273,10 +24313,14 @@ function closeImport(){
 
 function importRowsFromDocument(doc, label){
   // Accept the export document, a bare array, or a single account object.
+  // Also accept snake_case single-account files (cockpit-style: access_token,
+  // refresh_token, expires_at, optional auth_raw.domain) — the backend already
+  // normalises them, so the picker must not reject them up front.
   let rows;
   if(Array.isArray(doc)) rows = doc;
   else if(doc && Array.isArray(doc.accounts)) rows = doc.accounts;
-  else if(doc && (doc.accessToken || doc.auth)) rows = [doc];
+  else if(doc && (doc.accessToken || doc.access_token || doc.auth
+                  || (doc.auth_raw && typeof doc.auth_raw === 'object'))) rows = [doc];
   else throw new Error((label ? label + '：' : '') + '文件里没有找到账号（既没有 accounts 数组，也不是单个账号）');
   if(!rows.length) throw new Error((label ? label + '：' : '') + '账号列表是空的');
   return rows;
@@ -32818,7 +32862,14 @@ function switchMainTab(tab){
   if(prevTab === 'settings' && tab !== 'settings') toggleIdentityVersionEditor(false);
   syncConsoleContext(tab);
   // 从不轮询账号的页签切过来：立刻拉一次，不等下一轮 15 秒。
-  if(PANEL_READY && accountsTabActive(tab) && !accountsTabActive(prevTab)) loadAccounts(true);
+  if(PANEL_READY && accountsTabActive(tab) && !accountsTabActive(prevTab)){
+    loadAccounts(true);
+    if(tab === 'accounts' && typeof initAcctColResize === 'function'){
+      var runResize = function(){ initAcctColResize('wb'); };
+      if(typeof requestAnimationFrame === 'function') requestAnimationFrame(runResize);
+      else runResize();
+    }
+  }
   // Remember the page across reloads. The URL is updated so the address bar
   // matches what is on screen and a copied link reopens the same page;
   // storage covers a plain reload and the ?key= link, which strips the
@@ -40086,12 +40137,13 @@ function groupLogAlerts(entries){
   <div id="columnChoices">
     <label><input type="checkbox" value="2" checked><span>档位</span></label>
     <label><input type="checkbox" value="4" checked><span>标签</span></label>
-    <label><input type="checkbox" value="6" checked><span>活动</span></label>
-    <label><input type="checkbox" value="7" checked><span>出口</span></label>
-    <label><input type="checkbox" value="8" checked><span>权重</span></label>
-    <label><input type="checkbox" value="9" checked><span>保留积分</span></label>
-    <label><input type="checkbox" value="11" checked><span>总用量</span></label>
-    <label><input type="checkbox" value="12" checked><span>今日用量</span></label>
+    <label><input type="checkbox" value="6" checked><span>任务</span></label>
+    <label><input type="checkbox" value="7" checked><span>活动</span></label>
+    <label><input type="checkbox" value="8" checked><span>出口</span></label>
+    <label><input type="checkbox" value="9" checked><span>权重</span></label>
+    <label><input type="checkbox" value="10" checked><span>保留积分</span></label>
+    <label><input type="checkbox" value="12" checked><span>总用量</span></label>
+    <label><input type="checkbox" value="13" checked><span>今日用量</span></label>
   </div>
   <div class="pulse-head"><button type="button" id="essentialCols">常用列</button><button type="button" class="sec" id="allCols">全部列</button><button type="button" class="sec" id="resetAcctColWidths">重置列宽</button></div>
 </dialog>
@@ -40213,7 +40265,7 @@ function quickMatches(items, query){
   };
 
   const switches = Array.from(id('columnChoices').querySelectorAll('input'));
-  const widths = {2:62,4:126,6:80,7:68,8:50,9:60,11:96,12:82};
+  const widths = {2:62,4:126,6:52,7:144,8:68,9:50,10:60,12:96,13:82};
   function columns(hidden){
     let width = 32 + 100 + 68 + 92 + (root.getAttribute('data-ui') === 'next' ? 136 : 252);
     for(const option of switches){
@@ -40228,13 +40280,13 @@ function quickMatches(items, query){
   }
   function choose(hidden){
     columns(hidden);
-    save('wb.accounts.hiddenColumns',hidden);
+    save('wb.accounts.hiddenColumns.v2',hidden);
   }
-  const pref = root.getAttribute('data-ui') === 'next' ? read('wb.accounts.hiddenColumns') : [];
+  const pref = root.getAttribute('data-ui') === 'next' ? read('wb.accounts.hiddenColumns.v2') : [];
   columns(Array.isArray(pref) ? pref : []);
   id('chooseCols').onclick = () => cols.showModal();
   id('columnChoices').onchange = () => choose(switches.filter(c => !c.checked).map(c => c.value));
-  id('essentialCols').onclick = () => choose(['2','4','6','8','9']);
+  id('essentialCols').onclick = () => choose(['2','4','6','7','9','10']);
   id('allCols').onclick = () => choose([]);
 
   let source = [], matches = [], cursor = 0;
@@ -40482,12 +40534,111 @@ function quickMatches(items, query){
     }
   };
   var lastResizedAt = { wb: 0, raccoon: 0, codearts: 0 };
+  // 各列静态保底最小宽（像素），确保内容不被挤出或截断；实际双胶囊等会再按 DOM 动态测量。
+  var COL_MIN_W = {
+    'acct-col-version': 62,
+    'acct-col-name': 96,
+    'acct-col-tags': 128,
+    'acct-col-status': 56,
+    'acct-col-task': 52,
+    'acct-col-activity': 84,
+    'acct-col-egress': 82,
+    'acct-col-weight': 54,
+    'acct-col-reserve': 64,
+    'acct-col-credits': 92,
+    'acct-col-usage': 88,
+    'acct-col-today': 82
+  };
+  // 允许长文本自然折行的列，不按内容无限撑宽（仅使用静态保底）。
+  var WRAP_COLS = {
+    'acct-col-name': 1,
+    'acct-col-tags': 1
+  };
+  var MAX_AUTO_MIN = 320;
 
-  function clampW(w){
-    return Math.max(MIN_W, Math.min(MAX_W, Math.round(w)));
+  function clampW(w, minW){
+    var lo = (typeof minW === 'number' && isFinite(minW) && minW > MIN_W) ? minW : MIN_W;
+    return Math.max(lo, Math.min(MAX_W, Math.round(w)));
   }
   function colKey(col, idx){
     return (col && col.className ? col.className.trim() : '') || String(idx);
+  }
+  function colMinFloor(col){
+    var k = col && col.className ? col.className.trim() : '';
+    return COL_MIN_W[k] || MIN_W;
+  }
+  function isDesktopTable(){
+    return (window.innerWidth || 1280) > 640;
+  }
+  // 按当前渲染出的单元格内容测算列的最小宽度（桌面端），防止 table-layout:fixed
+  // 下宽屏百分比、拖拽或旧 localStorage 记录把胶囊/控件压爆或裁切。
+  function measureColMinW(table, cols, ths, idx){
+    var col = cols[idx];
+    var key = col && col.className ? col.className.trim() : '';
+    var floor = colMinFloor(col);
+    if(!isDesktopTable() || WRAP_COLS[key] || !ths[idx]) return floor;
+    var th = ths[idx];
+    if(typeof th.getBoundingClientRect === 'function' && th.getBoundingClientRect().width <= 0) return floor;
+    var maxW = floor;
+    var tbody = table.querySelector('tbody');
+    if(!tbody) return Math.min(MAX_AUTO_MIN, maxW);
+    var rows = tbody.querySelectorAll('tr:not(.cool-row):not(.acct-group-row)');
+    var limit = Math.min(rows.length, 60);
+    for(var r = 0; r < limit; r++){
+      var td = rows[r].cells && rows[r].cells[idx];
+      if(!td) continue;
+      var pad = 12;
+      try{
+        if(window.getComputedStyle){
+          var cs = window.getComputedStyle(td);
+          var pl = parseFloat(cs.paddingLeft) || 0;
+          var pr = parseFloat(cs.paddingRight) || 0;
+          if(pl + pr > 0) pad = pl + pr;
+        }
+      }catch(e){}
+      var kids = td.children;
+      for(var c = 0; c < kids.length; c++){
+        var el = kids[c];
+        if(!el) continue;
+        var disp = '';
+        try{
+          disp = window.getComputedStyle ? (window.getComputedStyle(el).display || '') : '';
+        }catch(e){}
+        if(disp === 'none') continue;
+        var inlineLike = (disp === 'inline' || disp === 'inline-block' || disp === 'inline-flex' || disp === 'inline-grid');
+        var rectW = typeof el.getBoundingClientRect === 'function' ? Math.ceil(el.getBoundingClientRect().width || 0) : 0;
+        var scrollW = Math.ceil(el.scrollWidth || 0);
+        var clientW = Math.ceil(el.clientWidth || 0);
+        if(inlineLike){
+          var w = Math.max(rectW, scrollW);
+          if(w > 0) maxW = Math.max(maxW, w + pad + 2);
+        }else{
+          // 块级/撑满元素（width:100%）不能把其拉伸后的 rectW 当作最小宽，只取真实溢出宽度或内部内联子项固有宽。
+          if(scrollW > clientW + 1 && scrollW > 0){
+            maxW = Math.max(maxW, scrollW + pad + 2);
+          }
+          var subKids = el.children;
+          for(var sc = 0; sc < subKids.length; sc++){
+            var sel = subKids[sc];
+            if(!sel) continue;
+            var sdisp = '';
+            try{ sdisp = window.getComputedStyle ? (window.getComputedStyle(sel).display || '') : ''; }catch(e){}
+            if(sdisp === 'none') continue;
+            var sInline = (sdisp === 'inline' || sdisp === 'inline-block' || sdisp === 'inline-flex' || sdisp === 'inline-grid');
+            var srW = typeof sel.getBoundingClientRect === 'function' ? Math.ceil(sel.getBoundingClientRect().width || 0) : 0;
+            var ssW = Math.ceil(sel.scrollWidth || 0);
+            var scW = Math.ceil(sel.clientWidth || 0);
+            if(sInline){
+              var sw = Math.max(srW, ssW);
+              if(sw > 0) maxW = Math.max(maxW, sw + pad + 2);
+            }else if(ssW > scW + 1 && ssW > 0){
+              maxW = Math.max(maxW, ssW + pad + 2);
+            }
+          }
+        }
+      }
+    }
+    return Math.max(floor, Math.min(MAX_AUTO_MIN, Math.round(maxW)));
   }
   function readWidths(cfg){
     try{
@@ -40510,16 +40661,59 @@ function quickMatches(items, query){
   }
   function applyWidths(cfg, table, cols){
     var saved = readWidths(cfg);
+    var ths = table.querySelectorAll('thead th');
     var col1W = null;
+    var autoMinTotal = 0;
+    var adjusted = false;
+    var desktop = isDesktopTable();
+    table.style.removeProperty('width');
+    table.style.removeProperty('min-width');
+    var tableHidden = !!(typeof table.getClientRects === 'function' && table.getClientRects().length === 0);
     for(var i = 0; i < cols.length; i++){
       var k = colKey(cols[i], i);
       var raw = parseInt(saved[k], 10);
+      delete cols[i].dataset.autoMin;
+      if(!desktop){
+        cols[i].style.width = '';
+        continue;
+      }
+      if(i === 0){
+        // Checkbox column is not draggable and sticky offsets assume its CSS width (30/32px).
+        cols[i].style.removeProperty('width');
+        continue;
+      }
+      var hasRect = ths[i] && typeof ths[i].getBoundingClientRect === 'function';
+      var curW = hasRect ? Math.round(ths[i].getBoundingClientRect().width || 0) : -1;
+      if(tableHidden || curW === 0){
+        // Keep saved widths and col1W intact when the tab is hidden; skip
+        // floor measurement and ghost min-width accumulation.
+        if(tableHidden && isFinite(raw) && raw >= MIN_W && raw <= MAX_W){
+          cols[i].style.width = raw + 'px';
+          if(i === 1) col1W = raw;
+        }
+        continue;
+      }
+      var minW = measureColMinW(table, cols, ths, i);
       if(isFinite(raw) && raw >= MIN_W && raw <= MAX_W){
-        cols[i].style.width = raw + 'px';
-        if(i === 1) col1W = raw;
+        var eff = Math.max(raw, minW);
+        cols[i].style.width = eff + 'px';
+        if(i === 1) col1W = eff;
       }else{
         cols[i].style.width = '';
       }
+      if(hasRect){
+        curW = Math.round(ths[i].getBoundingClientRect().width || 0);
+        if(curW > 0 && curW < minW){
+          cols[i].style.setProperty('width', minW + 'px', 'important');
+          cols[i].dataset.autoMin = '1';
+          if(i === 1) col1W = minW;
+          adjusted = true;
+        }
+        if(curW > 0) autoMinTotal += Math.max(curW, minW);
+      }
+    }
+    if(desktop && adjusted && autoMinTotal > 0){
+      table.style.setProperty('min-width', autoMinTotal + 'px', 'important');
     }
     syncSticky(cfg, table, col1W);
   }
@@ -40560,24 +40754,34 @@ function quickMatches(items, query){
           e.preventDefault();
           e.stopPropagation();
           var startX = e.clientX;
+          var dragged = false;
           var startW = 0;
           var startTotal = 0;
           var roundedSnap = [];
-          for(var j = 0; j < cols.length; j++){
-            var wj = ths[j] ? Math.round(ths[j].getBoundingClientRect().width) : 0;
-            roundedSnap[j] = wj;
-            if(wj > 0) startTotal += wj;
+          var dragMinW = 0;
+          function beginDrag(){
+            dragged = true;
+            for(var j = 0; j < cols.length; j++){
+              var wj = ths[j] ? Math.round(ths[j].getBoundingClientRect().width) : 0;
+              roundedSnap[j] = wj;
+              if(wj > 0) startTotal += wj;
+            }
+            startW = roundedSnap[idx] || Math.round(th.getBoundingClientRect().width);
+            dragMinW = measureColMinW(table, cols, ths, idx);
+            for(var j = 0; j < cols.length; j++){
+              if(roundedSnap[j] > 0) cols[j].style.setProperty('width', roundedSnap[j] + 'px', 'important');
+            }
+            table.style.setProperty('width', startTotal + 'px', 'important');
+            table.style.setProperty('min-width', startTotal + 'px', 'important');
+            grip.classList.add('is-dragging');
+            if(document.body && document.body.style) document.body.style.cursor = 'col-resize';
           }
-          startW = roundedSnap[idx] || Math.round(th.getBoundingClientRect().width);
-          for(var j = 0; j < cols.length; j++){
-            if(roundedSnap[j] > 0) cols[j].style.setProperty('width', roundedSnap[j] + 'px', 'important');
-          }
-          table.style.setProperty('width', startTotal + 'px', 'important');
-          table.style.setProperty('min-width', startTotal + 'px', 'important');
-          grip.classList.add('is-dragging');
-          if(document.body && document.body.style) document.body.style.cursor = 'col-resize';
           function onMove(ev){
-            var nextW = clampW(startW + (ev.clientX - startX));
+            if(!dragged){
+              if(Math.abs(ev.clientX - startX) < 2) return;
+              beginDrag();
+            }
+            var nextW = clampW(startW + (ev.clientX - startX), dragMinW);
             var nextTotal = Math.max(300, Math.round(startTotal + (nextW - startW)));
             if(cols[idx]) cols[idx].style.setProperty('width', nextW + 'px', 'important');
             table.style.setProperty('width', nextTotal + 'px', 'important');
@@ -40587,9 +40791,10 @@ function quickMatches(items, query){
           function onUp(ev){
             document.removeEventListener('mousemove', onMove);
             document.removeEventListener('mouseup', onUp);
+            if(!dragged) return;
             grip.classList.remove('is-dragging');
             if(document.body && document.body.style) document.body.style.cursor = '';
-            var finalW = clampW(startW + (ev.clientX - startX));
+            var finalW = clampW(startW + (ev.clientX - startX), dragMinW);
             var finalTotal = Math.max(300, Math.round(startTotal + (finalW - startW)));
             if(cols[idx]) cols[idx].style.setProperty('width', finalW + 'px', 'important');
             table.style.setProperty('width', finalTotal + 'px', 'important');
@@ -40625,10 +40830,13 @@ function quickMatches(items, query){
       var table = box.querySelector(cfg.tableSelector);
       if(table){
         var cols = table.querySelectorAll('colgroup col');
-        for(var i = 0; i < cols.length; i++) cols[i].style.width = '';
+        for(var i = 0; i < cols.length; i++){
+          cols[i].style.removeProperty('width');
+          delete cols[i].dataset.autoMin;
+        }
         table.style.removeProperty('width');
         table.style.removeProperty('min-width');
-        syncSticky(cfg, table, null);
+        applyWidths(cfg, table, cols);
       }
     }
     if(typeof window.toast === 'function') window.toast('已重置列宽', 'ok');

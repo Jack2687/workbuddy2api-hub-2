@@ -64,6 +64,12 @@ func diskSettings(raw []byte, p *deepPolicy) error {
 	if !m.read("strict_settlement", &next.StrictSettlement) {
 		return errors.New("invalid gateway strict_settlement flag")
 	}
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("WB_GATEWAY_STRICT_SETTLEMENT"))) {
+	case "1", "yes", "true", "on":
+		next.StrictSettlement = true
+	case "0", "no", "false", "off":
+		next.StrictSettlement = false
+	}
 	if next.Upstream, ok = diskUpstream(m); !ok {
 		return errors.New("invalid gateway upstream timeouts")
 	}

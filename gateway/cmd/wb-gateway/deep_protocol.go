@@ -46,7 +46,7 @@ func deepProtocolPolicy(route string, body map[string]any, model string, policy 
 	case "responses":
 		fields += "background safety_identifier client_metadata max_tool_calls input instructions max_output_tokens reasoning reasoning_effort text parallel_tool_calls seed store include user prompt_cache_key prompt_cache_retention truncation stream_options presence_penalty frequency_penalty conversation top_logprobs max_tokens n stop response_format enable_thinking thinking reasoningEffort context_management"
 	case "messages":
-		fields += "speed cache_control context_management messages system max_tokens stop_sequences thinking output_config top_k"
+		fields += "speed cache_control context_management messages system max_tokens stop_sequences thinking output_config top_k effort"
 	default:
 		return zero, errProtocolField
 	}

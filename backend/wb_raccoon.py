@@ -1856,6 +1856,13 @@ def _auth_headers(acct, config=None):
     token = acct.access_token() if isinstance(acct, RaccoonAccount) else _strip_bearer(acct)
     if token:
         h["Authorization"] = "Bearer " + token
+    # 控制面认证请求附带绑定的设备 ID；chat SDK 路径仍由 _sdk_client_headers 刻意剥离。
+    try:
+        dev = str(acct.auth.get("client_device_id") or "").strip() if isinstance(acct, RaccoonAccount) else ""
+        if dev:
+            h["X-Client-Device-ID"] = dev
+    except Exception:
+        pass
     return h
 
 
@@ -3500,6 +3507,9 @@ def _safe_header_title(title):
 def _client_chat_once(acct, body, cfg, requested_model, turn_title=""):
     url = LLM_BASE + EP_CHAT
     headers = _auth_headers(acct, cfg)
+    # chat SDK 路径不携带控制面的设备 ID（避免 dict.update 保留 _auth_headers 写入的头）。
+    for k in [k for k in headers if str(k).lower() == "x-client-device-id"]:
+        headers.pop(k, None)
     # 官方桌面端完整指纹：SDK + 会话 ID 必须成组出现，否则被判非官方客户端。
     headers.update(_sdk_client_headers(cfg))
     headers.update({

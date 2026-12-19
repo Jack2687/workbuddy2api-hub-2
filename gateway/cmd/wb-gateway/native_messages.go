@@ -278,7 +278,7 @@ func (a *msgAggregate) consume(chunk msgObject) error {
 			}
 			a.tools.merge(idx, call, chatMap(call["function"]), false)
 		}
-		if fn := chatMap(delta["function_call"]); chatString(fn["name"]) != "" {
+		if fn := chatMap(delta["function_call"]); chatString(fn["name"]) != "" || chatString(fn["arguments"]) != "" {
 			a.tools.merge(0, nil, fn, true)
 		}
 		if f := chatString(choice["finish_reason"]); f != "" {

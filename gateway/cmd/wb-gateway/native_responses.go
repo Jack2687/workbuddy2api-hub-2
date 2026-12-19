@@ -278,8 +278,9 @@ func (r *responseTranslator) consume(chunk responseObject) error {
 				r.tool(tc)
 			}
 		}
-		if fn, ok := delta["function_call"].(responseObject); ok && !r.stream && responseString(fn["name"]) != "" {
-			// Legacy function_call repeats its name on subsequent argument fragments.
+		if fn, ok := delta["function_call"].(responseObject); ok && (responseString(fn["name"]) != "" || responseString(fn["arguments"]) != "") {
+			// Legacy function_call may repeat its name on subsequent argument fragments
+			// or send arguments-only continuation deltas.
 			if t := r.tools[0]; t != nil && t.name != "" {
 				fn = responseObject{"arguments": fn["arguments"]}
 			}

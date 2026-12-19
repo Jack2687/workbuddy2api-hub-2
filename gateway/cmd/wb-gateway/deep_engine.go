@@ -10,9 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"math"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -63,7 +65,9 @@ type deepPolicy struct {
 	Headers       map[string]map[string]string `json:"media_headers"`
 	Upstream      deepUpstreamTimeouts         `json:"upstream,omitempty"`
 	Redact        promptRedactConfig           `json:"prompt_redact,omitempty"`
-	StrictSettlement bool                      `json:"strict_settlement,omitempty"`
+	StrictSettlement  bool                `json:"strict_settlement,omitempty"`
+	FreeModels        []string            `json:"free_models,omitempty"`
+	FreeModelsByRealm map[string][]string `json:"free_models_by_realm,omitempty"`
 }
 type deepEngine struct {
 	renewMu      sync.Mutex
@@ -72,15 +76,15 @@ type deepEngine struct {
 	cooldownMu   sync.Mutex
 	lastCooldown []byte
 
-	videos          deepVideoStore
-	store           *ledger.Store
-	pool            *dispatch.Pool
-	policy          atomic.Pointer[deepPolicy]
-	blocked         atomic.Bool
-	active          atomic.Int64
-	settled         atomic.Int64
-	standalone      bool
-	limitEventsPath string
+	videos                deepVideoStore
+	store                 *ledger.Store
+	pool                  *dispatch.Pool
+	policy                atomic.Pointer[deepPolicy]
+	blocked               atomic.Bool
+	active                atomic.Int64
+	settled               atomic.Int64
+	standalone            bool
+	legacyLimitEventsPath string
 }
 
 func openDeep(file, epoch string) (*deepEngine, error) {
@@ -88,10 +92,21 @@ func openDeep(file, epoch string) (*deepEngine, error) {
 	if err != nil {
 		return nil, errors.New("cannot open exclusive Go ledger")
 	}
-	d := &deepEngine{store: db, pool: dispatch.New(), limitEventsPath: filepath.Join(filepath.Dir(file), "limit-events.jsonl")}
+	legacyDir := filepath.Dir(file)
+	if info, statErr := os.Stat(file); statErr == nil && info.IsDir() {
+		legacyDir = file
+	}
+	d := &deepEngine{store: db, pool: dispatch.New(), legacyLimitEventsPath: filepath.Join(legacyDir, "limit-events.jsonl")}
+	if err := d.migrateLegacyLimitEvents(); err != nil {
+		db.Close()
+		return nil, errors.New("cannot migrate legacy gateway quota events")
+	}
 	states, err := db.States("cooldown")
 	if err == nil && states["pool"] != nil {
 		err = d.pool.RestoreCooldown(states["pool"])
+	}
+	if err == nil {
+		err = d.restoreCapCooldowns()
 	}
 	if err == nil {
 		err = restoreDeepVideo(d)
@@ -101,7 +116,90 @@ func openDeep(file, epoch string) (*deepEngine, error) {
 		return nil, errors.New("cannot load durable gateway state")
 	}
 	d.lastCooldown = states["pool"]
+	d.persistCooldown()
 	return d, nil
+}
+
+type upstreamCapEvent struct {
+	At      float64 `json:"at"`
+	Account string  `json:"account"`
+	Realm   string  `json:"realm"`
+	Model   string  `json:"model"`
+	Reset   float64 `json:"reset"`
+	Sample  float64 `json:"sample"`
+}
+
+func (d *deepEngine) migrateLegacyLimitEvents() error {
+	info, err := os.Lstat(d.legacyLimitEventsPath)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > 64<<20 {
+		return errors.New("invalid legacy quota event sidecar")
+	}
+	raw, err := os.ReadFile(d.legacyLimitEventsPath)
+	if err != nil {
+		return err
+	}
+	if len(raw) == 0 || len(raw) > 64<<20 {
+		return errors.New("invalid legacy quota event sidecar")
+	}
+	if raw[len(raw)-1] != '\n' {
+		raw = append(raw, '\n')
+	}
+	if _, err = d.store.ImportAuxiliaryOnce("limit-events.jsonl", "v1", raw); err != nil {
+		return err
+	}
+	archive := d.legacyLimitEventsPath + ".bak"
+	if _, err := os.Lstat(archive); os.IsNotExist(err) {
+		// The SQLite import is already durable. If archival is interrupted, the
+		// transaction marker prevents duplicate imports on the next takeover.
+		_ = os.Rename(d.legacyLimitEventsPath, archive)
+	}
+	return nil
+}
+
+func (d *deepEngine) restoreCapCooldowns() error {
+	raw, err := d.store.ReadAuxiliary("limit-events.jsonl")
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	for _, line := range bytes.Split(raw, []byte{'\n'}) {
+		if len(bytes.TrimSpace(line)) == 0 {
+			continue
+		}
+		var event upstreamCapEvent
+		if err := json.Unmarshal(line, &event); err != nil || event.Account == "" || event.Model == "" || event.Reset <= 0 {
+			continue
+		}
+		reset := time.Unix(0, int64(event.Reset*float64(time.Second))).UTC()
+		if reset.After(now) && reset.Before(now.Add(7*24*time.Hour+time.Second)) {
+			d.pool.HoldUntil(event.Account, event.Model, reset)
+		}
+	}
+	return nil
+}
+
+func (d *deepEngine) recordUpstreamModelCap(account, realm, model, upstreamModel string, at, reset time.Time) {
+	if account == "" || model == "" || reset.IsZero() || !reset.After(at) || reset.After(at.Add(7*24*time.Hour)) {
+		return
+	}
+	p := d.policy.Load()
+	strict := p != nil && p.StrictSettlement
+	if err := persistUpstreamModelCap(d.store, account, realm, model, upstreamModel, at, reset, !strict); err != nil {
+		// In strict mode fail closed; in lightweight mode log and still enforce
+		// the in-memory HoldUntil cooldown without locking out the entire gateway.
+		if strict {
+			d.blocked.Store(true)
+		}
+		log.Printf("Go model-cap event persistence failed")
+	}
+	d.pool.HoldUntil(account, model, reset)
+	d.persistCooldown()
 }
 func (d *deepEngine) persistCooldown() {
 	d.cooldownMu.Lock()
@@ -110,8 +208,17 @@ func (d *deepEngine) persistCooldown() {
 	if bytes.Equal(d.lastCooldown, data) {
 		return
 	}
-	if err := d.store.PutState("cooldown", "pool", data); err != nil {
-		d.blocked.Store(true)
+	p := d.policy.Load()
+	var err error
+	if p == nil || !p.StrictSettlement {
+		err = d.store.PutStateBestEffort("cooldown", "pool", data)
+	} else {
+		err = d.store.PutState("cooldown", "pool", data)
+	}
+	if err != nil {
+		if p != nil && p.StrictSettlement {
+			d.blocked.Store(true)
+		}
 		return
 	}
 	d.lastCooldown = data
@@ -164,8 +271,9 @@ func (d *deepEngine) installWithReason(p *deepPolicy) string {
 	}
 	if !p.StrictSettlement && d.store != nil {
 		// Lightweight mode: convert any leftover unresolved markers to
-		// non-blocking go_usage_review and keep admission open.
-		if _, err := d.store.ReclassifyUnresolved(); err == nil {
+		// non-blocking go_usage_review and keep admission open unless a real
+		// storage fault requires explicit operator ClearUnresolved().
+		if _, err := d.store.ReclassifyUnresolved(); err == nil && !d.store.StorageFault() {
 			d.blocked.Store(false)
 		}
 	}
@@ -206,16 +314,72 @@ func (p *deepPolicy) validSecret(secret string) bool {
 }
 
 func isFreeModelPolicy(p *deepPolicy, model string) bool {
+	return isFreeModelPolicyRealm(p, model, "")
+}
+
+func isFreeModelPolicyRealm(p *deepPolicy, model, realm string) bool {
 	m := strings.ToLower(strings.TrimSpace(model))
 	if m == "" {
 		return false
 	}
+	r := strings.ToLower(strings.TrimSpace(realm))
+	// Prefer live catalog free sets whenever the policy covers this realm so
+	// non-zero catalog price overrides take precedence over fallback defaults.
+	if p != nil && r != "" && len(p.FreeModelsByRealm) > 0 {
+		if list, ok := p.FreeModelsByRealm[r]; ok {
+			for _, fm := range list {
+				if strings.EqualFold(strings.TrimSpace(fm), m) {
+					return true
+				}
+			}
+			for _, a := range p.Accounts {
+				if a.Guard == nil || !strings.EqualFold(a.Realm, r) {
+					continue
+				}
+				for _, fm := range a.Guard.FreeModels {
+					if strings.EqualFold(strings.TrimSpace(fm), m) {
+						return true
+					}
+				}
+			}
+			return false
+		}
+	}
+	if p != nil && r != "" {
+		hasRealmGuard := false
+		for _, a := range p.Accounts {
+			if a.Guard == nil || !strings.EqualFold(a.Realm, r) {
+				continue
+			}
+			hasRealmGuard = true
+			for _, fm := range a.Guard.FreeModels {
+				if strings.EqualFold(strings.TrimSpace(fm), m) {
+					return true
+				}
+			}
+		}
+		if hasRealmGuard {
+			return false
+		}
+	}
 	switch m {
-	case "hy4flash-free", "hy4free", "hy4-preview-f":
+	case "hy4flash-free", "hy4free":
 		return true
+	case "hy4-preview-f":
+		if r == "" || r == "cn" {
+			return true
+		}
+	}
+	if p == nil {
+		return false
+	}
+	for _, fm := range p.FreeModels {
+		if strings.EqualFold(strings.TrimSpace(fm), m) {
+			return true
+		}
 	}
 	for _, a := range p.Accounts {
-		if a.Guard == nil {
+		if a.Guard == nil || (r != "" && !strings.EqualFold(a.Realm, r)) {
 			continue
 		}
 		for _, fm := range a.Guard.FreeModels {
@@ -225,6 +389,56 @@ func isFreeModelPolicy(p *deepPolicy, model string) bool {
 		}
 	}
 	return false
+}
+
+func requestRealm(r *http.Request) string {
+	if realm := strings.TrimSpace(r.Header.Get("X-Realm")); realm != "" {
+		return realm
+	}
+	if r.URL.RawQuery != "" {
+		if q, err := url.ParseQuery(r.URL.RawQuery); err == nil {
+			for name, vals := range q {
+				if strings.EqualFold(name, "realm") && len(vals) == 1 {
+					if v := strings.TrimSpace(vals[0]); v != "" {
+						return v
+					}
+				}
+			}
+		}
+	}
+	return ""
+}
+
+func requestFreeModel(p *deepPolicy, r *http.Request, secret, requested string, chat bool) bool {
+	if p == nil {
+		return false
+	}
+	explicitRealm := requestRealm(r)
+	if chat {
+		candidates := routeCandidates(p, p.Config, secret, requested, explicitRealm)
+		if len(candidates) == 0 {
+			realm := explicitRealm
+			if realm == "" {
+				realm = p.Default
+			}
+			return isFreeModelPolicyRealm(p, routeModel(p, requested, realm), realm)
+		}
+		for _, realm := range candidates {
+			if isFreeModelPolicyRealm(p, routeModel(p, requested, realm), realm) {
+				return true
+			}
+		}
+		return false
+	}
+	realm := explicitRealm
+	if realm == "" {
+		realm = p.Default
+	}
+	model := strings.TrimSpace(requested)
+	if target := p.Aliases[strings.ToLower(model)]; target != "" {
+		model = target
+	}
+	return isFreeModelPolicyRealm(p, model, realm)
 }
 
 func deepSecret(r *http.Request) string {
@@ -249,11 +463,27 @@ func deepSecret(r *http.Request) string {
 		}
 		value = v
 	}
-	if v, ok := r.URL.Query()["key"]; ok {
-		if len(v) != 1 || value != "" && value != v[0] {
+	if r.URL.RawQuery != "" {
+		q, err := url.ParseQuery(r.URL.RawQuery)
+		if err != nil {
 			return ""
 		}
-		value = v[0]
+		for name, vals := range q {
+			switch strings.ToLower(name) {
+			case "key", "api_key", "api-key":
+				if len(vals) != 1 {
+					return ""
+				}
+				v := strings.TrimSpace(vals[0])
+				if v == "" {
+					return ""
+				}
+				if value != "" && value != v {
+					return ""
+				}
+				value = v
+			}
+		}
 	}
 	return value
 }
@@ -290,9 +520,15 @@ func (g *gateway) deepServe(w http.ResponseWriter, r *http.Request) bool {
 		if strings.HasPrefix(clean, "/v1beta/models/") {
 			if secret := deepSecret(r); secret != "" {
 				c := r.Clone(r.Context())
-				q := c.URL.Query()
-				q.Del("key")
-				c.URL.RawQuery = q.Encode()
+				if q, err := url.ParseQuery(c.URL.RawQuery); err == nil {
+					for name := range q {
+						switch strings.ToLower(name) {
+						case "key", "api_key", "api-key":
+							q.Del(name)
+						}
+					}
+					c.URL.RawQuery = q.Encode()
+				}
 				c.Header.Set("Authorization", "Bearer "+secret)
 				if g.tryGemini(w, c) {
 					return true
@@ -468,9 +704,11 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 		reject(400, "model required")
 		return
 	}
-	if d.blocked.Load() && !isFreeModelPolicy(p, model) {
+	freeModel := requestFreeModel(p, r, secret, requested, chat)
+	if d.blocked.Load() && !freeModel {
 		// Zero-cost models never carry credit risk and stay available even when
 		// strict settlement pauses paid traffic.
+		w.Header().Set("Retry-After", "5")
 		reject(503, "Go policy or ledger unavailable")
 		return
 	}
@@ -513,7 +751,7 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 			if !latest.current() {
 				return dispatch.Config{}, dispatch.Input{}, dispatch.ErrPolicyUpdating
 			}
-			if latest.denied(r.RemoteAddr) || d.blocked.Load() ||
+			if latest.denied(r.RemoteAddr) ||
 				latest.Aliases[strings.ToLower(requested)] != initialAlias ||
 				routeName != "chat" && routeName != "responses" && !latest.Features[routeName] {
 				return dispatch.Config{}, dispatch.Input{}, errors.New("policy changed")
@@ -525,19 +763,25 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 		if !chat {
 			cfg.KeyFallback = nil
 		}
-		realm := r.Header.Get("X-Realm")
-		if realm == "" {
-			realm = r.URL.Query().Get("realm")
-		}
+		realm := requestRealm(r)
 		if chat {
 			candidates = routeCandidates(p, cfg, secret, requested, realm)
+			for candidateIndex < len(candidates) && d.blocked.Load() && !isFreeModelPolicyRealm(p, routeModel(p, requested, candidates[candidateIndex]), candidates[candidateIndex]) {
+				candidateIndex++
+			}
 			if candidateIndex >= len(candidates) {
+				if d.blocked.Load() {
+					return dispatch.Config{}, dispatch.Input{}, errors.New("policy changed")
+				}
 				return dispatch.Config{}, dispatch.Input{}, dispatch.ErrPolicyUpdating
 			}
 			realm = candidates[candidateIndex]
 			model = routeModel(p, requested, realm)
 		} else if realm == "" {
 			realm = p.Default
+		}
+		if d.blocked.Load() && !isFreeModelPolicyRealm(p, model, realm) {
+			return dispatch.Config{}, dispatch.Input{}, errors.New("policy changed")
 		}
 		cfg.Accounts = nil
 		for _, a := range p.Accounts {
@@ -670,7 +914,7 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 		var code int
 		lease, code, err = d.pool.AcquireLive(r.Context(), load, quota)
 		if err != nil {
-			if code == 503 && (!started || (status == 429 || status >= 500)) && candidateIndex+1 < len(candidates) && r.Context().Err() == nil && p.current() && !d.blocked.Load() {
+			if code == 503 && (!started || (status == 429 || status >= 500)) && candidateIndex+1 < len(candidates) && r.Context().Err() == nil && p.current() && (!d.blocked.Load() || requestFreeModel(p, r, secret, requested, chat)) {
 				candidateIndex++
 				continue
 			}
@@ -723,6 +967,7 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 				return
 			}
 			plan.EchoModel = requested
+			plan.LogicalModel = model
 			plan.Redact = redact
 			plan.Upstream.URL = a.URL
 			plan.Upstream.Proxy = a.Proxy
@@ -762,7 +1007,7 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 				}
 			}
 		}
-		if !allowed || r.Context().Err() != nil || d.blocked.Load() {
+		if !allowed || r.Context().Err() != nil || (d.blocked.Load() && !isFreeModelPolicyRealm(latest, model, a.Realm)) {
 			status = 503
 			if !started {
 				reject(503, "policy changed")
@@ -783,16 +1028,24 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 				}
 			}
 			hold := 0.0
-			if k.DailyCredit > 0 {
+			freeNow := isFreeModelPolicyRealm(latest, model, a.Realm)
+			if !freeNow && k.DailyCredit > 0 {
 				hold = max(0., min(0.01, k.DailyCredit-remainingCredit))
 			}
 			day := p.dayStart(time.Now())
-			if e := d.store.BeginReserved(rid, k.ID, day, k.DailyTokens, k.DailyCredit, estimate, hold); e != nil {
-				if errors.Is(e, ledger.ErrQuota) {
+			var reserveErr error
+			if freeNow {
+				reserveErr = d.store.BeginReservedFree(rid, k.ID, day, k.DailyTokens, k.DailyCredit, estimate, 0)
+			} else {
+				reserveErr = d.store.BeginReserved(rid, k.ID, day, k.DailyTokens, k.DailyCredit, estimate, hold)
+			}
+			if reserveErr != nil {
+				if errors.Is(reserveErr, ledger.ErrQuota) {
 					status = 403
 					reject(403, "quota reserved or exhausted")
 					return
 				}
+				w.Header().Set("Retry-After", "5")
 				reject(503, "ledger unavailable")
 				return
 			}
@@ -843,7 +1096,7 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 					status = 502
 				}
 				retry5xx := p.RetryTransient && chat && (status == 500 || status == 502 || status == 503 || status == 504)
-				if provider && !blocked && (status == 429 || retry5xx) && written.status == 0 && len(usage) == 0 && len(input.Exclude) < 2 && (len(cfg.Accounts) > 1 || candidateIndex+1 < len(candidates)) {
+				if provider && !blocked && (status == 429 || retry5xx) && r.Context().Err() == nil && written.status == 0 && len(usage) == 0 && len(input.Exclude) < 2 && (len(cfg.Accounts) > 1 || candidateIndex+1 < len(candidates)) {
 					input.Exclude = append(input.Exclude, a.UID)
 					last = lease
 					lease.Release(status)
@@ -895,8 +1148,18 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 		if out.kind == "" {
 			break
 		}
+		// Account-level anti-abuse signal (403 / code 11140): stop using this
+		// account for 12h and never fail over immediately on the same device.
+		if out.kind == "http_error" && status == 403 && out.errCode == 11140 {
+			d.pool.CooldownAccount(a.UID, 12*time.Hour)
+			d.persistCooldown()
+			errKind = out.kind
+			outcome = "failed"
+			break
+		}
 		retry5xx := p.RetryTransient && out.safeRetry && chat && out.kind == "http_error" && (status == 500 || status == 502 || status == 503 || status == 504) && len(input.Exclude) == 0
-		if (status == 429 || retry5xx) && written.status == 0 && len(usage) == 0 && len(input.Exclude) < 2 && (len(cfg.Accounts) > 1 || candidateIndex+1 < len(candidates)) {
+		retryPreEmit := chat && (status == 401 || out.kind == "dial_error" || out.kind == "header_timeout")
+		if (status == 429 || retry5xx || retryPreEmit) && r.Context().Err() == nil && written.status == 0 && len(usage) == 0 && len(input.Exclude) < 2 && (len(cfg.Accounts) > 1 || candidateIndex+1 < len(candidates)) {
 			input.Exclude = append(input.Exclude, a.UID)
 			last = lease
 			lease.Release(status)
@@ -908,9 +1171,9 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 		errKind = out.kind
 		outcome = "failed"
 		upstreamBadRequest = out.kind == "http_error" && status == 400
-		if out.kind != "http_error" && out.kind != "invalid_plan" && out.kind != "dial_error" &&
+		if out.kind != "http_error" && out.kind != "unexpected_status" && out.kind != "invalid_plan" && out.kind != "dial_error" &&
 			out.kind != "header_timeout" && out.kind != "transport_error" {
-			if len(usage) == 0 && !(d.standalone && chat && (out.kind == "stream_error" || out.kind == "idle_timeout" || out.kind == "body_timeout")) {
+			if !hasTokenUsage(usage) && !(d.standalone && chat && (out.kind == "stream_error" || out.kind == "idle_timeout" || out.kind == "body_timeout")) {
 				outcome = "unresolved"
 			} else {
 				outcome = "upstream_aborted"
@@ -961,7 +1224,7 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 		}
 	}
 	failureMessage := "upstream request failed"
-	if outcome == "upstream_aborted" && len(usage) == 0 {
+	if outcome == "upstream_aborted" && !hasTokenUsage(usage) {
 		failureMessage = "upstream interrupted; usage pending review"
 		row["review_required"] = true
 		row["message"] = failureMessage
@@ -1052,6 +1315,18 @@ func removeSystem(body map[string]any) {
 	}
 }
 
+func hasTokenUsage(usage map[string]any) bool {
+	if len(usage) == 0 {
+		return false
+	}
+	for _, key := range []string{"prompt_tokens", "completion_tokens", "total_tokens"} {
+		if v, ok := usage[key]; ok && v != nil {
+			return true
+		}
+	}
+	return false
+}
+
 func deepRow(id string, l *dispatch.Lease, model, requested, kind, outcome string, status int, usage map[string]any, start time.Time, first time.Duration, stream, retry bool, effort string) map[string]any {
 	now := time.Now()
 	row := map[string]any{"at": float64(now.UnixMilli()) / 1000, "iso": now.Format("2006-01-02T15:04:05"), "request_id": id, "gateway_event_id": id + ":0", "key": l.Key.ID, "account": l.Account.UID, "realm": l.Account.Realm, "model": model, "kind": kind, "stream": stream, "outcome": outcome, "status": status, "auto_retry": retry, "elapsed_ms": now.Sub(start).Milliseconds(), "engine": "go"}
@@ -1068,7 +1343,7 @@ func deepRow(id string, l *dispatch.Lease, model, requested, kind, outcome strin
 		row["ttft_ms"] = first.Milliseconds()
 		row["gen_ms"] = now.Sub(start).Milliseconds() - first.Milliseconds()
 	}
-	if len(usage) == 0 {
+	if !hasTokenUsage(usage) {
 		row["usage_missing"] = true
 		row["credit"] = 0
 	}
@@ -1082,7 +1357,7 @@ func deepRow(id string, l *dispatch.Lease, model, requested, kind, outcome strin
 			row["reasoning_tokens"] = v
 		}
 	}
-	if len(usage) > 0 {
+	if hasTokenUsage(usage) {
 		cached := chatCachedTokens(usage)
 		row["cached_tokens"] = cached
 		if prompt := chatNumber(usage["prompt_tokens"]); prompt > 0 {

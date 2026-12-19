@@ -62,10 +62,34 @@ func diskAccounts(dir string, settings []byte, p *deepPolicy) error {
 	}
 	p.Guards = opts.Guards
 	free := map[string][]string{}
+	freeByRealm := map[string][]string{}
+	freeSet := map[string]bool{}
 	for _, realm := range []string{"cn", "intl"} {
-		if opts.Guards.resolve(realm) != nil {
-			free[realm] = creditFreeModels(dir, realm)
+		models := creditFreeModels(dir, realm)
+		if len(models) > 0 {
+			slices.Sort(models)
+			freeByRealm[realm] = models
+			for _, m := range models {
+				if lm := strings.ToLower(strings.TrimSpace(m)); lm != "" {
+					freeSet[lm] = true
+				}
+			}
 		}
+		if opts.Guards.resolve(realm) != nil {
+			free[realm] = models
+		}
+	}
+	if len(freeByRealm) > 0 {
+		p.FreeModelsByRealm = freeByRealm
+		allFree := make([]string, 0, len(freeSet))
+		for m := range freeSet {
+			allFree = append(allFree, m)
+		}
+		slices.Sort(allFree)
+		p.FreeModels = allFree
+	} else {
+		p.FreeModelsByRealm = nil
+		p.FreeModels = nil
 	}
 	switch opts.Identity.Private {
 	case "":
