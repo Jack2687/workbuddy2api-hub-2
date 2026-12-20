@@ -25796,9 +25796,13 @@ function refreshAllCostViews(){
 }
 function recentRequestsVisible(){
   if(document.documentElement.getAttribute('data-console-layout') === 'on'){
-    return currentMainTab === 'gateway' && CONSOLE_VIEW === 'requests';
+    return currentMainTab === 'overview' || (currentMainTab === 'gateway' && CONSOLE_VIEW === 'requests');
   }
-  return currentMainTab === 'gateway';
+  const section = document.getElementById('recentRequestsSection');
+  const host = section && typeof section.closest === 'function' ? section.closest('.main-page') : null;
+  if(host && host.id === 'pageOverview') return currentMainTab === 'overview';
+  if(host && host.id === 'pageGateway') return currentMainTab === 'gateway';
+  return currentMainTab === 'overview' || currentMainTab === 'gateway';
 }
 async function refreshInner(gen, polled){
   let usage, recent, perf;
