@@ -2116,10 +2116,12 @@ class Account(object):
         return out
 
     def soonest_today_expiring_ts(self, now=None):
-        """Soonest Unix expiry timestamp before local midnight, or None."""
+        """Soonest Unix expiry timestamp before China midnight (UTC+8), or None."""
         now_ts = time.time() if now is None else float(now)
-        lt = time.localtime(now_ts)
-        end_of_today = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 23, 59, 59, 0, 0, lt.tm_isdst))
+        now_cn = datetime.datetime.fromtimestamp(now_ts, tz=_CN_TZ)
+        end_of_today = datetime.datetime(
+            now_cn.year, now_cn.month, now_cn.day, 23, 59, 59, tzinfo=_CN_TZ
+        ).timestamp()
         best = None
         for epoch, remain in self._expiry_epochs_cached():
             if remain <= 0 or epoch <= now_ts or epoch > end_of_today:
