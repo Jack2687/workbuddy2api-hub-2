@@ -251,7 +251,9 @@ func (w *diskWatcher) watch(ctx context.Context) {
 			return
 		case err := <-refreshing:
 			refreshing = nil
-			if err != nil {
+			if _, revoked := err.(refreshRevocation); revoked {
+				log.Print("local credential revoked; sign in again")
+			} else if err != nil {
 				log.Print("local credential renewal failed; retry deferred")
 			}
 		case <-tick.C:
