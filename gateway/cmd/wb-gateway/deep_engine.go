@@ -893,6 +893,7 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 	attempted := false
 	upstreamBadRequest := false
 	paramInvalidRetried := false
+	trialActivatedUIDs := map[string]bool{}
 	var localMediaMessage string
 	started := false
 	terminal := false
@@ -1228,6 +1229,14 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 				}
 			}
 			if r.Context().Err() == nil {
+				out = g.attempt(r.Context(), plan, emitFrame)
+				attempted = out.kind != "invalid_plan"
+				usage, status, final, contentType = out.Usage, out.status, out.Final, out.ContentType
+			}
+		}
+		if chat && workBuddyTrialNotActivated(a.Realm, out) && !trialActivatedUIDs[a.UID] && written.status == 0 && len(usage) == 0 && r.Context().Err() == nil {
+			trialActivatedUIDs[a.UID] = true
+			if g.activateIntlTrial(r.Context(), a.UID, a.Realm) && r.Context().Err() == nil {
 				out = g.attempt(r.Context(), plan, emitFrame)
 				attempted = out.kind != "invalid_plan"
 				usage, status, final, contentType = out.Usage, out.status, out.Final, out.ContentType
