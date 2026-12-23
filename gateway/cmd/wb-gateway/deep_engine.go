@@ -1268,7 +1268,12 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 		}
 		break
 	}
-	if r.Context().Err() != nil {
+	if clientAbortOverrides(outcome, usage, r.Context().Err() != nil) {
+		// The client may close right after receiving the last byte while the
+		// provider still runs a post-request credit sample on a background
+		// context. A request that already completed with token usage must stay
+		// completed, otherwise the dashboard drops its speed and credit as an
+		// aborted row.
 		outcome = "client_aborted"
 		status = 499
 	}
@@ -1404,6 +1409,10 @@ func removeSystem(body map[string]any) {
 		}
 		body[field] = out
 	}
+}
+
+func clientAbortOverrides(outcome string, usage map[string]any, ctxErr bool) bool {
+	return ctxErr && (outcome != "completed" || !hasTokenUsage(usage))
 }
 
 func hasTokenUsage(usage map[string]any) bool {

@@ -223,6 +223,22 @@ func TestDeepProviderExplicitCreditSkipsPostSample(t *testing.T) {
 	}
 }
 
+func TestClientAbortOverridesCompletedUsage(t *testing.T) {
+	usage := map[string]any{"prompt_tokens": float64(10), "completion_tokens": float64(2)}
+	if clientAbortOverrides("completed", usage, true) {
+		t.Fatal("completed response with usage was reclassified as client_aborted")
+	}
+	if !clientAbortOverrides("completed", nil, true) {
+		t.Fatal("completed response without usage must still be abortable")
+	}
+	if !clientAbortOverrides("failed", usage, true) {
+		t.Fatal("failed response must still be abortable")
+	}
+	if clientAbortOverrides("completed", usage, false) {
+		t.Fatal("live context changed outcome")
+	}
+}
+
 func TestDeepRowProviderDoneAndCreditSource(t *testing.T) {
 	lease := &dispatch.Lease{Key: dispatch.Key{ID: "key"}, Account: dispatch.Account{UID: "account", Realm: "codearts"}}
 	start := time.Now().Add(-3 * time.Second)
