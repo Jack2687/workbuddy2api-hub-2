@@ -89,6 +89,7 @@ type deepEngine struct {
 	settled               atomic.Int64
 	standalone            bool
 	legacyLimitEventsPath string
+	codeArtsCredit        *codeArtsCreditTracker
 }
 
 func openDeep(file, epoch string) (*deepEngine, error) {
@@ -100,7 +101,7 @@ func openDeep(file, epoch string) (*deepEngine, error) {
 	if info, statErr := os.Stat(file); statErr == nil && info.IsDir() {
 		legacyDir = file
 	}
-	d := &deepEngine{store: db, pool: dispatch.New(), rescue: newContentRescueMemory(rescueDefaultTTL, rescueDefaultMaxEntries), legacyLimitEventsPath: filepath.Join(legacyDir, "limit-events.jsonl")}
+	d := &deepEngine{store: db, pool: dispatch.New(), rescue: newContentRescueMemory(rescueDefaultTTL, rescueDefaultMaxEntries), legacyLimitEventsPath: filepath.Join(legacyDir, "limit-events.jsonl"), codeArtsCredit: newCodeArtsCreditTracker()}
 	if err := d.restoreRestrictions(); err != nil {
 		db.Close()
 		return nil, errors.New("cannot restore account restrictions")
@@ -927,6 +928,7 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 		body = redact.redactBody(routeName, body)
 	}
 	var first time.Duration
+	var providerDone time.Time
 	var providerErr *providerHTTPError
 	streaming, _ := body["stream"].(bool)
 	for {
@@ -1085,7 +1087,20 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 				if redact.hasEntries() {
 					pr = r.WithContext(context.WithValue(r.Context(), redactCtxKey{}, redact))
 				}
-				usage, status, err = g.deepProvider(&written, pr, a, routeName, body, model)
+				var timing *providerTiming
+				if strings.EqualFold(a.Realm, "codearts") && routeName != "embeddings" {
+					timing = &providerTiming{start: start}
+				}
+				usage, status, err = g.deepProvider(&written, pr, a, routeName, body, model, timing)
+				if timing != nil {
+					// A non-streaming retry may have seen content before failing.
+					// Use the latest CodeArts attempt's timing, not a failed attempt's.
+					first = timing.first
+					providerDone = timing.done
+				} else {
+					first = 0
+					providerDone = time.Time{}
+				}
 				blocked = errors.Is(err, errContentBlocked)
 				var httpErr *providerHTTPError
 				if errors.As(err, &httpErr) {
@@ -1102,6 +1117,7 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 					attempted = false
 				}
 			} else {
+				providerDone = time.Time{}
 				usage, status, err = g.deepMedia(&written, r, a, model)
 				var failure *mediaFailure
 				if errors.As(err, &failure) && failure.local {
@@ -1288,7 +1304,7 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 	} else if kind == "embeddings" {
 		kind = "embedding"
 	}
-	row := deepRow(rid, lease, model, requested, kind, outcome, status, usage, start, first, streaming, len(input.Exclude) > 0, effort)
+	row := deepRow(rid, lease, model, requested, kind, outcome, status, usage, start, first, streaming, len(input.Exclude) > 0, effort, providerDone)
 	if chat {
 		if unified := routeUnifiedName(p, requested, lease.Account.Realm, model); unified != "" {
 			row["unified_name"] = unified
@@ -1402,9 +1418,17 @@ func hasTokenUsage(usage map[string]any) bool {
 	return false
 }
 
-func deepRow(id string, l *dispatch.Lease, model, requested, kind, outcome string, status int, usage map[string]any, start time.Time, first time.Duration, stream, retry bool, effort string) map[string]any {
+func deepRow(id string, l *dispatch.Lease, model, requested, kind, outcome string, status int, usage map[string]any, start time.Time, first time.Duration, stream, retry bool, effort string, done ...time.Time) map[string]any {
 	now := time.Now()
-	row := map[string]any{"at": float64(now.UnixMilli()) / 1000, "iso": now.Format("2006-01-02T15:04:05"), "request_id": id, "gateway_event_id": id + ":0", "key": l.Key.ID, "account": l.Account.UID, "realm": l.Account.Realm, "model": model, "kind": kind, "stream": stream, "outcome": outcome, "status": status, "auto_retry": retry, "elapsed_ms": now.Sub(start).Milliseconds(), "engine": "go"}
+	measured := now
+	if len(done) > 0 && !done[0].IsZero() {
+		measured = done[0]
+	}
+	elapsed := measured.Sub(start)
+	if elapsed < 0 {
+		elapsed = 0
+	}
+	row := map[string]any{"at": float64(now.UnixMilli()) / 1000, "iso": now.Format("2006-01-02T15:04:05"), "request_id": id, "gateway_event_id": id + ":0", "key": l.Key.ID, "account": l.Account.UID, "realm": l.Account.Realm, "model": model, "kind": kind, "stream": stream, "outcome": outcome, "status": status, "auto_retry": retry, "elapsed_ms": elapsed.Milliseconds(), "engine": "go"}
 	if outcome != "completed" {
 		row["error"] = true
 	}
@@ -1416,7 +1440,7 @@ func deepRow(id string, l *dispatch.Lease, model, requested, kind, outcome strin
 	}
 	if first > 0 {
 		row["ttft_ms"] = first.Milliseconds()
-		row["gen_ms"] = now.Sub(start).Milliseconds() - first.Milliseconds()
+		row["gen_ms"] = elapsed.Milliseconds() - first.Milliseconds()
 	}
 	if !hasTokenUsage(usage) {
 		row["usage_missing"] = true
@@ -1426,6 +1450,9 @@ func deepRow(id string, l *dispatch.Lease, model, requested, kind, outcome strin
 		if n, ok := usage[key]; ok && n != nil {
 			row[key] = n
 		}
+	}
+	if source := strings.TrimSpace(chatString(usage["credit_source"])); source != "" {
+		row["credit_source"] = source
 	}
 	for _, key := range []string{"prompt_tokens_details", "completion_tokens_details"} {
 		if v := chatMap(usage[key])["reasoning_tokens"]; v != nil {
