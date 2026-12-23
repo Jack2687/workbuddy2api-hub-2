@@ -743,6 +743,7 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 	}
 	var cfg dispatch.Config
 	var input dispatch.Input
+	var reqSession, reqBaseKey string
 	candidateIndex := 0
 	var candidates []string
 	initialModel := model
@@ -856,13 +857,13 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 		if model == "" {
 			model = routeName
 		}
-		session := requestSession(r, body)
+		session, carrySession := reqSession, reqBaseKey
 		// Raccoon enforces tight per-account short-window call limits (~50 calls);
 		// skipping session stickiness spreads long agent loops evenly across all accounts.
 		if realm == "raccoon" {
 			session = ""
 		}
-		input = dispatch.Input{Exclude: input.Exclude, Secret: secret, Model: model, Requested: requested, Realm: realm, Session: session}
+		input = dispatch.Input{Exclude: input.Exclude, Secret: secret, Model: model, Requested: requested, Realm: realm, Session: session, CarryFrom: carrySession}
 		d.projectCreditCosts(p, &cfg, &input, routeName, chat, videoRead, body)
 		return cfg, input, nil
 	}
@@ -927,6 +928,10 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 		redact = newRedactSession(p.Redact)
 		body = redact.redactBody(routeName, body)
 	}
+	// One derivation per request: session is the (possibly extended) affinity
+	// key, baseKey is the prefix-only key that stays constant from turn one and
+	// feeds both the turn-two binding carry and the outbound conversation id.
+	reqSession, reqBaseKey = requestSessionWithCarry(r, body)
 	var first time.Duration
 	var providerDone time.Time
 	var providerErr *providerHTTPError
@@ -996,7 +1001,8 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 			plan.Upstream.HeaderMS = p.Upstream.headerMS()
 			plan.Upstream.IdleMS = p.Upstream.idleMS(model, plan.Effort)
 			plan.Upstream.BodyMS = p.Upstream.bodyMS(model, plan.Effort)
-			if err = prepareDeepWire(&plan, a.Headers, p.Profiles[a.UID], wireModel); err != nil {
+			convID := conversationIDFor(a.UID, reqBaseKey)
+			if err = prepareDeepWire(&plan, a.Headers, p.Profiles[a.UID], wireModel, convID); err != nil {
 				status = 500
 				reject(status, "request encoding failed")
 				return
