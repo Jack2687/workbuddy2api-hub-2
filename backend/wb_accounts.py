@@ -1818,6 +1818,20 @@ class Account(object):
         # Older files also set refreshRevoked for an ambiguous invalid_grant.
         return self.refresh_revoked and bool(_refresh_revocation_diagnostic(self.last_auth_error))
 
+    @property
+    def credential_usable(self):
+        """Credential is alive enough to answer a direct upstream call.
+
+        Representative selection (catalog refresh, health summaries, media
+        catalogue) must not pick a disabled or upstream-revoked account just
+        because it sorts first: the upstream then answers 401 and the whole
+        refresh fails even while healthy accounts sit unused behind it. This
+        mirrors the base gate of ready() but never triggers a network refresh.
+        """
+        return (self.enabled and bool(self.access_token)
+                and not getattr(self, "token_expired", False)
+                and not self.refresh_revocation_confirmed)
+
     def _load_refresh_state(self, data):
         self.refresh_revoked = bool(data.get("refreshRevoked")) and not self.is_api_key
         error = str(data.get("lastAuthError") or "")
@@ -6282,6 +6296,14 @@ class AccountPool(object):
             if scope is not None:
                 candidates = [a for a in candidates
                               if wb_pool_scope.in_scope(a, scope)]
+            # A disabled or upstream-revoked account must not be selected just
+            # because it sorts first: the upstream then answers 401 and the
+            # whole catalog refresh fails, even while healthy accounts wait
+            # behind it. Prefer an account whose credential is actually alive;
+            # only if none is, fall back to the previous behaviour.
+            for account in candidates:
+                if account.credential_usable:
+                    return account
             for account in candidates:
                 if account.access_token: return account
             return candidates[0] if candidates else None
