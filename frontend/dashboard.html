@@ -18557,6 +18557,14 @@ function raccoonAccountRowHtml(a){
     + '<td class="acct-actions" style="text-align:center;white-space:nowrap;vertical-align:middle">' + actionsHtml + '</td></tr>';
 }
 
+function a2RaccoonGroupAction(btn, act){
+  const row = btn && typeof btn.closest === 'function' ? btn.closest('tr.acct-group-row') : null;
+  const group = row && typeof row.getAttribute === 'function' ? (row.getAttribute('data-group') || '') : '';
+  if(act === 'toggle') toggleRaccoonGroupCollapse(group);
+  else if(act === 'enable') setRaccoonGroupEnabled(group, true, btn);
+  else if(act === 'disable') setRaccoonGroupEnabled(group, false, btn);
+  else if(act === 'focus') focusRaccoonGroup(group);
+}
 function raccoonAccountRowsGrouped(list){
   const buckets = new Map();
   list.forEach(function(a){
@@ -18573,14 +18581,14 @@ function raccoonAccountRowsGrouped(list){
     const enabled = rows.filter(function(a){ return !a.disabled; }).length;
     const collapsed = RACCOON_GROUP_COLLAPSED.has(String(name || ""));
     const actions = name
-      ? '<button class="sec mini" onclick="setRaccoonGroupEnabled(&quot;' + key + '&quot;, true, this)">本组启用</button>'
-        + '<button class="sec mini" onclick="setRaccoonGroupEnabled(&quot;' + key + '&quot;, false, this)">本组停用</button>'
-        + '<button class="sec mini" onclick="focusRaccoonGroup(&quot;' + key + '&quot;)">只看此组</button>'
+      ? '<button class="sec mini" onclick="a2RaccoonGroupAction(this, \'enable\')">本组启用</button>'
+        + '<button class="sec mini" onclick="a2RaccoonGroupAction(this, \'disable\')">本组停用</button>'
+        + '<button class="sec mini" onclick="a2RaccoonGroupAction(this, \'focus\')">只看此组</button>'
       : '<span class="acct-group-count">未归组的账号没有服务端分组，先给它们设一个分组</span>';
     const header = '<tr class="acct-group-row" data-group="' + key + '"><td colspan="12">'
       + '<div class="acct-group-head">'
       +   '<button type="button" class="acct-group-toggle" aria-expanded="' + (collapsed ? 'false' : 'true') + '"'
-      +     ' onclick="toggleRaccoonGroupCollapse(&quot;' + key + '&quot;)">'
+      +     ' onclick="a2RaccoonGroupAction(this, \'toggle\')">'
       +     '<span class="acct-group-caret" aria-hidden="true"></span>'
       +     '<span>' + label + '</span>'
       +   '</button>'
@@ -21610,6 +21618,7 @@ const fmtCompact = n => {
   return fmt(v);
 };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+if(typeof window !== 'undefined') window.esc = esc;
 const ms = v => v == null ? '—' : (v >= 1000 ? (v/1000).toFixed(2) + ' s' : Math.round(v) + ' ms');
 const pct = v => v == null ? '—' : v.toFixed(1) + '%';
 
@@ -24116,20 +24125,28 @@ async function setGroupAccountsEnabled(name, enable, btn){
     if(btn) btn.disabled = false;
   }
 }
+function a2AccountGroupAction(btn, act){
+  const row = btn && typeof btn.closest === 'function' ? btn.closest('tr.acct-group-row') : null;
+  const group = row && typeof row.getAttribute === 'function' ? (row.getAttribute('data-group') || '') : '';
+  if(act === 'toggle') toggleAccountGroupCollapse(group);
+  else if(act === 'enable') setGroupAccountsEnabled(group, true, btn);
+  else if(act === 'disable') setGroupAccountsEnabled(group, false, btn);
+  else if(act === 'focus') focusAccountGroup(group);
+}
 function accountGroupHeaderRow(name, rows){
   const key = esc(String(name || ''));
   const label = esc(name || '未分组');
   const enabled = rows.filter(a => a.enabled).length;
   const collapsed = ACCT_GROUP_COLLAPSED.has(String(name || ''));
   const actions = name
-    ? '<button class="sec mini" onclick="setGroupAccountsEnabled(&quot;' + key + '&quot;, true, this)">本组启用</button>'
-      + '<button class="sec mini" onclick="setGroupAccountsEnabled(&quot;' + key + '&quot;, false, this)">本组停用</button>'
-      + '<button class="sec mini" onclick="focusAccountGroup(&quot;' + key + '&quot;)">只看此组</button>'
+    ? '<button class="sec mini" onclick="a2AccountGroupAction(this, \'enable\')">本组启用</button>'
+      + '<button class="sec mini" onclick="a2AccountGroupAction(this, \'disable\')">本组停用</button>'
+      + '<button class="sec mini" onclick="a2AccountGroupAction(this, \'focus\')">只看此组</button>'
     : '<span class="acct-group-count">未归组的账号没有服务端分组，先给它们设一个分组</span>';
   return '<tr class="acct-group-row" data-group="' + key + '"><td colspan="15">'
     + '<div class="acct-group-head">'
     +   '<button type="button" class="acct-group-toggle" aria-expanded="' + (collapsed ? 'false' : 'true') + '"'
-    +     ' onclick="toggleAccountGroupCollapse(&quot;' + key + '&quot;)">'
+    +     ' onclick="a2AccountGroupAction(this, \'toggle\')">'
     +     '<span class="acct-group-caret" aria-hidden="true"></span>'
     +     '<span>' + label + '</span>'
     +   '</button>'
@@ -37153,7 +37170,7 @@ const dimDefs = {
       const list = Array.isArray(a.models) ? a.models : Object.entries(a.models || {}).map(([name,v])=>({model:name, window:v}));
       return list.map(m => ({
         key: m.model || m.name,
-        who: `<div class="who"><b>${m.model || m.name || '—'}</b><span>${fmtCompact(m.window.requests)} 次请求</span></div>`,
+        who: `<div class="who"><b>${esc(m.model || m.name || '—')}</b><span>${fmtCompact(m.window.requests)} 次请求</span></div>`,
         req: m.window.requests,
         tok: m.window.total_tokens ?? m.window.tokens,
         tokSub: `思考 ${fmtCompact(m.window.reasoning_tokens ?? m.window.reasoning ?? 0)} · 缓存 ${fmtCompact(m.window.cached_tokens ?? 0)}`,
@@ -37177,7 +37194,7 @@ const dimDefs = {
       const a = state.analytics; if (!a) return [];
       return (a.accounts || []).map(acc => ({
         key: acc.uid,
-        who: `<div class="who"><b>${acc.nickname || acc.uid.slice(0,8)} <span class="realm-tag ${acc.realm === 'intl' ? 'realm-intl' : 'realm-cn'}">${acc.realm === 'intl' ? '国际版' : '国内版'}</span></b><span data-tip="UID：${acc.uid}">${(acc.uid||'').slice(0,13)}…</span></div>`,
+        who: `<div class="who"><b>${esc(acc.nickname || String(acc.uid || '').slice(0,8))} <span class="realm-tag ${acc.realm === 'intl' ? 'realm-intl' : 'realm-cn'}">${acc.realm === 'intl' ? '国际版' : '国内版'}</span></b><span data-tip="UID：${esc(acc.uid || '')}">${esc(String(acc.uid || '').slice(0,13))}…</span></div>`,
         req: acc.window.requests,
         tok: acc.window.total_tokens,
         tokSub: `思考 ${fmtCompact(acc.window.reasoning_tokens)} · 缓存 ${fmtCompact(acc.window.cached_tokens)}`,
@@ -37200,7 +37217,7 @@ const dimDefs = {
       const a = state.analytics; if (!a) return [];
       return (a.keys || []).map(k => ({
         key: 'key:' + (k.key || k.name),
-        who: `<div class="who"><b>${k.name || k.key}</b><span>${k.source === 'panel' ? '面板创建' : k.source || ''}${k.realm ? ' · ' + k.realm : ''}</span></div>`,
+        who: `<div class="who"><b>${esc(k.name || k.key)}</b><span>${esc(k.source === 'panel' ? '面板创建' : (k.source || ''))}${k.realm ? ' · ' + esc(k.realm) : ''}</span></div>`,
         req: k.window.requests,
         tok: k.window.total_tokens,
         tokSub: `思考 ${fmtCompact(k.window.reasoning_tokens)} · 缓存 ${fmtCompact(k.window.cached_tokens)}`,
@@ -37289,12 +37306,12 @@ function renderDim(){
       tok: `<div class="tokcell"><span class="t">${numSpan(r.tok)}</span><div class="minibar"><i style="width:${Math.max(2,pct)}%;--bar-color:${colors[ri % colors.length]}"></i></div><span class="sub">${r.tokSub || ''}</span></div>`,
       speed: r.speed != null ? Number(r.speed).toFixed(0) + ' tok/s' : '—',
       cache: fmtPct(r.cache),
-      credit: (r.credit != null && r.credit !== '—') ? (Number(r.credit) > 0 ? '<b style="color:var(--warn)">'+r.credit+'</b>' : r.credit) : '—',
+      credit: (r.credit != null && r.credit !== '—') ? (Number(r.credit) > 0 ? '<b style="color:var(--warn)">'+esc(r.credit)+'</b>' : esc(r.credit)) : '—',
       creditRatio: renderCreditRatio(r.creditSample),
       remain: remainTxt,
       cost: r.cost != null ? fmtCostCny(r.cost) : '—',
     };
-    return `<tr class="dim-row" data-key="${encodeURIComponent(r.key || '')}">` + columns.map(c => `<td class="${c.align === 'num' ? 'num ' : ''}${c.id === 'cache' ? cacheCls : ''}" data-dim-col="${c.id}">${cells[c.id] == null ? '—' : cells[c.id]}</td>`).join('') + '</tr>';
+    return `<tr class="dim-row" data-key="${esc(encodeURIComponent(String(r.key || '')))}">` + columns.map(c => `<td class="${c.align === 'num' ? 'num ' : ''}${c.id === 'cache' ? cacheCls : ''}" data-dim-col="${c.id}">${cells[c.id] == null ? '—' : cells[c.id]}</td>`).join('') + '</tr>';
   }).join('');
   applyOpenKey();
 }
@@ -37318,7 +37335,7 @@ function modelByAccount(modelName){
     const wm = (acc.window_models || {})[modelName];
     if (wm && (wm.tokens || wm.requests)){
       out.push({
-        name: acc.nickname || acc.uid.slice(0, 8),
+        name: acc.nickname || String(acc.uid || '').slice(0, 8),
         realm: acc.realm,
         tokens: wm.tokens || 0,
         requests: wm.requests || 0,
@@ -37329,7 +37346,7 @@ function modelByAccount(modelName){
 }
 function accountByModel(uid){
   const a = state.analytics;
-  const acc = (a.accounts || []).find(x => x.uid === uid);
+  const acc = (a.accounts || []).find(x => String(x.uid || '') === uid);
   if (!acc || !acc.window_models) return [];
   return Object.entries(acc.window_models)
     .filter(([, v]) => (v.tokens || 0) > 0 || (v.requests || 0) > 0)
@@ -37347,7 +37364,7 @@ function donutHTML(items, colors){
   const top = items[0];
   const topPct = top ? (top.tokens / total * 100) : 0;
   return `<div class="donut" style="background:conic-gradient(${segs.join(',')})">
-    <div class="hole"><b>${topPct.toFixed(0)}%</b><span>${top ? top.name.slice(0, 9) : ''}</span></div>
+    <div class="hole"><b>${topPct.toFixed(0)}%</b><span>${esc(top ? String(top.name || '').slice(0, 9) : '')}</span></div>
   </div>`;
 }
 function buildExpandRow(rowKey){
@@ -37378,7 +37395,7 @@ function buildExpandRow(rowKey){
   }
   const list = shown.map((x, i) => `<div class="exp-item">
       <i style="background:${colors[i % colors.length]}"></i>
-      <span class="nm" title="${x.name}">${x.name}</span>
+      <span class="nm" title="${esc(x.name)}">${esc(x.name)}</span>
       <span class="pct">${(x.tokens / total * 100).toFixed(1)}%</span>
       <span class="val" ${Number.isFinite(x.tokens) ? `data-tip="${fullNum(x.tokens)}"` : ''}>${fmtCompact(x.tokens)}</span>
     </div>`).join('');
@@ -42494,7 +42511,11 @@ function quickMatches(items, query){
     var acct = null;
     var items = [];
     var isReloginRow = !!(anchor && anchor.previousElementSibling && anchor.previousElementSibling.classList && anchor.previousElementSibling.classList.contains('danger'));
-    var escFn = typeof window.esc === 'function' ? window.esc : function(s){ return String(s || ''); };
+    var escFn = typeof window.esc === 'function' ? window.esc : function(s){
+      return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+        return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+      });
+    };
     if(channel === 'codearts'){
       acct = (((window.CODEARTS_OVERVIEW || {}).accounts) || []).find(function(a){ return a && a.uid === uid; });
       if(!acct) return;
