@@ -58,7 +58,6 @@ Stack Exchange 的公开 API、Google News RSS）。任何失败都回一句可�
 import base64
 import collections
 import datetime
-import email.utils
 import gzip
 import html as _html
 import http.client
@@ -823,14 +822,29 @@ def _parse_result_timestamp(value):
             return num
     except ValueError:
         pass
-    try:
-        dt = email.utils.parsedate_to_datetime(text)
-        if dt is not None:
-            if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=datetime.timezone.utc)
-            return dt.timestamp()
-    except Exception:
-        pass
+    months = {"jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
+              "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12}
+    m = re.match(
+        r"^(?:[A-Za-z]{3},\s*)?(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s+"
+        r"(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s+([+-]\d{4}|[A-Za-z]{1,3}))?\s*$",
+        text,
+    )
+    if m:
+        month = months.get(m.group(2).lower())
+        if month:
+            tz = datetime.timezone.utc
+            zone = m.group(7) or ""
+            if zone and zone[0] in "+-":
+                sign = 1 if zone[0] == "+" else -1
+                tz = datetime.timezone(datetime.timedelta(
+                    hours=sign * int(zone[1:3]), minutes=sign * int(zone[3:5])))
+            try:
+                return datetime.datetime(
+                    int(m.group(3)), month, int(m.group(1)),
+                    int(m.group(4)), int(m.group(5)), int(m.group(6) or 0),
+                    tzinfo=tz).timestamp()
+            except ValueError:
+                pass
     try:
         dt = datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
         if dt.tzinfo is None:
