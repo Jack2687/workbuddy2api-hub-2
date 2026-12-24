@@ -668,6 +668,42 @@ func TestCatalogSelectionSkipsProviderRealmsAndLoopbackPanel(t *testing.T) {
 	}
 }
 
+func TestCatalogSelectionIdentityUnifiedAlias(t *testing.T) {
+	p := &deepPolicy{
+		Default:     "cn",
+		AgentModels: []string{"deepseek-v4.1-flash"},
+		routingPolicy: routingPolicy{
+			UnifiedModelsEnabled: true,
+			UnifiedModels: map[string]map[string]string{
+				"deepseek-v4.1-flash": {"cn": "deepseek-v4.1-flash", "intl": "deepseek-v4.1-flash-sg"},
+				"v41":                 {"cn": "deepseek-v4.1-flash"},
+			},
+		},
+		Config: dispatch.Config{
+			Keys:     []dispatch.Key{{ID: "k", Enabled: true, Secret: "sk", Realm: "cn"}},
+			Accounts: []dispatch.Account{{UID: "cn", Enabled: true, Realm: "cn", Models: []string{"deepseek-v4.1-flash"}}},
+		},
+	}
+	p.ValidUntil = time.Now().Add(time.Minute).Unix()
+	d := &deepEngine{}
+	d.policy.Store(p)
+	r := httptest.NewRequest("GET", "/v1/models", nil)
+	r.Header.Set("Authorization", "Bearer sk")
+	w := httptest.NewRecorder()
+	d.catalog(w, r)
+	var got struct{ Data []map[string]any }
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil {
+		t.Fatalf("catalog status=%d body=%s", w.Code, w.Body.String())
+	}
+	ids := make([]string, 0, len(got.Data))
+	for _, item := range got.Data {
+		ids = append(ids, chatString(item["id"]))
+	}
+	if !slices.Equal(ids, []string{"deepseek-v4.1-flash", "v41"}) {
+		t.Fatalf("identity unified catalog=%v, want [deepseek-v4.1-flash v41]", ids)
+	}
+}
+
 func TestCatalogAliasWithoutCache(t *testing.T) {
 	entry := catalogModelEntries([]string{"alias"}, map[string]string{"alias": "deepseek-v4.1-flash"}, nil)[0]
 	if entry["id"] != "alias" || entry["reasoning_default_effort"] != "high" || entry["max_output_tokens"] != 128000 {

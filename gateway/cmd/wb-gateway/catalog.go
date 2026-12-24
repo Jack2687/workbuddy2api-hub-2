@@ -163,7 +163,7 @@ func filterCatalogSelection(models []string, selection []string, aliases map[str
 	}
 	base := make(map[string]bool, len(models))
 	for _, id := range models {
-		if _, alias := aliases[id]; alias {
+		if target, alias := aliases[id]; alias && !strings.EqualFold(target, id) {
 			continue
 		}
 		if chosen[id] {
