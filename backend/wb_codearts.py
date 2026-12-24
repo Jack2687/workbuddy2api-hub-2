@@ -968,6 +968,8 @@ class CodeArtsPool(object):
                     existing.auth = acct.auth
                     existing.proxy_slot = acct.proxy_slot
                     existing.nickname = acct.nickname
+                    existing.needs_relogin = False
+                    existing.auth_err_count = 0
                     if not existing.manual_disabled:
                         existing.disabled = False
                         existing.disabled_reason = ""
@@ -2949,7 +2951,12 @@ def _client_chat(acct, body, session_key):
                 pass
             raise
         except CodeArtsUpstreamError as exc:
-            stream.close()
+            # Keep the pool slot owned by open_chat: only close the response
+            # transport here so retries and error paths release exactly once.
+            try:
+                resp.close()
+            except Exception:
+                pass
             if _is_concurrency_message(str(exc)):
                 last_error = exc
                 if attempt < 2:
@@ -2965,11 +2972,17 @@ def _client_chat(acct, body, session_key):
             # 这一层以前是裸 `except Exception: stream.close(); raise`，异常直接
             # 冒到上层变成 500：既不换号也不留痕。归到 CodeArtsUnavailable 之后
             # 走正常的「换下一个号」路径，且不会把账号打进冷却。
-            stream.close()
+            try:
+                resp.close()
+            except Exception:
+                pass
             raise CodeArtsUnavailable(
                 "CodeArts 响应流中断：%s" % (exc or type(exc).__name__)) from None
         except Exception:
-            stream.close()
+            try:
+                resp.close()
+            except Exception:
+                pass
             raise
         return stream, model
     raise last_error or CodeArtsUpstreamError("CodeArts 并发会话已满")
@@ -3015,13 +3028,23 @@ def open_chat(config, body, session_key=None, allowed_accounts=None):
     wait_deadline = wait_started + _busy_wait_seconds(config)
     for _ in range(attempts):
         acct = None
+        misses = 0
         while True:
-            acct = pool.pick(model, session_key=session_key, exclude=exclude,
-                             allowed_accounts=allowed_accounts)
-            if acct is not None:
+            candidate = pool.pick(model, session_key=session_key, exclude=exclude,
+                                  allowed_accounts=allowed_accounts)
+            if candidate is not None and pool.acquire(candidate):
+                acct = candidate
                 break
+            if candidate is not None:
+                # Lost the race between pick() and acquire(): the account is
+                # healthy, just momentarily full. Re-pick without excluding it.
+                misses += 1
+                if misses <= 4:
+                    continue
             busy = pool.busy_accounts(exclude=exclude,
                                       allowed_accounts=allowed_accounts)
+            if not busy and candidate is not None:
+                busy = [candidate]
             if not busy:
                 # 池是空的 / 账号全被停用或冷却：排队也等不到名额。
                 break
@@ -3031,11 +3054,9 @@ def open_chat(config, body, session_key=None, allowed_accounts=None):
                     _busy_message(busy, time.time() - wait_started))
             # 上限 0.25s：即使 notify 丢了一次，也能很快重新检查名额。
             pool.wait_for_slot(min(remaining, 0.25))
+            misses = 0
         if acct is None:
             break
-        if not pool.acquire(acct):
-            exclude.add(acct.uid)
-            continue
         try:
             _ensure_token(acct)
             try:

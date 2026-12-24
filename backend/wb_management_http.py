@@ -1443,7 +1443,7 @@ class ManagementRoutes:
                         return base
                     req = {"model": mid, "messages": [{"role": "user", "content": "hi"}],
                            "max_tokens": 1, "stream": False}
-                    upstream, acct = wb_codearts.open_chat(cfg, req)
+                    upstream, acct, _used = wb_codearts.open_chat(cfg, req)
                     with upstream:
                         chat_obj = app.aggregate_stream(upstream, mid, None)
                     base["elapsed_ms"] = int((_time.time() - t0) * 1000)
@@ -1461,7 +1461,7 @@ class ManagementRoutes:
                         return base
                     req = {"model": mid, "messages": [{"role": "user", "content": "hi"}],
                            "max_tokens": 1, "stream": False}
-                    upstream, acct = wb_raccoon.open_chat(cfg, req)
+                    upstream, acct, _used = wb_raccoon.open_chat(cfg, req)
                     with upstream:
                         chat_obj = app.aggregate_stream(upstream, mid, None)
                     base["elapsed_ms"] = int((_time.time() - t0) * 1000)
