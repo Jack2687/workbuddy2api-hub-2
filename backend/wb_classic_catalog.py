@@ -1000,6 +1000,18 @@ def _ingest_catalog_payload(realm, payload):
     return parsed
 
 
+def _read_cached_catalog_payload(realm):
+    """Raw desktop cache JSON for a realm, without touching global state."""
+    if realm not in ("intl", "cn"):
+        return None
+    try:
+        with open(app.product_config_path(realm), encoding="utf-8") as fh:
+            payload = json.load(fh)
+    except Exception:
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
 def read_cached_remote_catalog(realm):
     """(ids, meta) from the desktop cache file, parsed like the remote."""
     if realm == "all":
@@ -1013,12 +1025,10 @@ def read_cached_remote_catalog(realm):
         meta = dict(second[1])
         meta.update(first[1])
         return ids, meta
-    try:
-        with open(app.product_config_path(realm), encoding="utf-8") as fh:
-            payload = json.load(fh)
-    except Exception:
+    payload = _read_cached_catalog_payload(realm)
+    if payload is None:
         return None
-    return app._ingest_catalog_payload(realm, payload)
+    return app.parse_remote_catalog(payload)
 
 
 def _catalog_remote_enabled():
@@ -1085,6 +1095,12 @@ def curated_live_sources(realm):
     cached = app.read_cached_remote_catalog(realm)
     if cached:
         ids, meta = cached
+        if realm in ("intl", "cn") and app.read_cached_remote_catalog is read_cached_remote_catalog:
+            payload = _read_cached_catalog_payload(realm)
+            if payload is not None:
+                parsed = app.parse_remote_catalog(payload)
+                if parsed and list(parsed[0]) == list(ids):
+                    app._ingest_catalog_payload(realm, payload)
         return ([(mid, meta.get(mid) or {})
                 for mid in app.curate_remote_catalog(realm, ids, meta)], True, "cache")
     legacy = app.read_product_config_models(realm=realm)
