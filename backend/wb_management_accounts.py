@@ -487,10 +487,12 @@ def accounts_refresh(app, payload):
     resp = {"results": results}
     if uid and orig_targets:
         target_uid = orig_targets[0].uid
-        for view in app.account_views():
-            if view.get("uid") == target_uid:
-                resp["account"] = view
-                break
+        views_fn = getattr(app, "account_views", None)
+        if callable(views_fn):
+            for view in views_fn():
+                if view.get("uid") == target_uid:
+                    resp["account"] = view
+                    break
     return resp
 
 
