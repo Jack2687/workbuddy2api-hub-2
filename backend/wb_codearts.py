@@ -4215,8 +4215,12 @@ def _checkin(config, uid="", uids=None):
             raise CodeArtsNotFound("account not found")
         _ensure_token(acct)
         return checkin_account(acct)
-    uid_set = ({str(u).strip() for u in uids if str(u).strip()}
-               if isinstance(uids, list) and uids else None)
+    if uids is None:
+        uid_set = None
+    elif isinstance(uids, str) or not isinstance(uids, (list, tuple, set, frozenset)):
+        raise CodeArtsBadRequest("uids must be a list")
+    else:
+        uid_set = {str(u).strip() for u in uids if str(u or "").strip()}
     results = []
     pending = []
     skipped_disabled = 0

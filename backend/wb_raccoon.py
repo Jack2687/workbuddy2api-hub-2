@@ -4322,10 +4322,11 @@ def _checkin_account(acct, cfg=None, timeout=15.0):
 
 
 def _normalize_uids(uids):
-    if not isinstance(uids, (list, tuple, set)):
+    if uids is None:
         return None
-    out = {str(u or "").strip() for u in uids if str(u or "").strip()}
-    return out or None
+    if isinstance(uids, str) or not isinstance(uids, (list, tuple, set, frozenset)):
+        raise RaccoonBadRequest("uids must be a list")
+    return {str(u or "").strip() for u in uids if str(u or "").strip()}
 
 
 def checkin(config, uid="", uids=None):
@@ -4741,7 +4742,9 @@ def keepalive(config, uids=None):
 
 
 def remove_many(config, uids):
-    uid_list = list(uids or [])
+    if isinstance(uids, str) or not isinstance(uids, (list, tuple, set, frozenset)):
+        raise RaccoonBadRequest("uids must be a list")
+    uid_list = [str(u).strip() for u in uids if str(u or "").strip()]
     if not uid_list:
         raise RaccoonBadRequest("uids required")
     pool = pool_for(config["accounts_dir"], trigger_auto=False)
