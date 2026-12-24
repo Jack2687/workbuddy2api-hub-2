@@ -59,7 +59,7 @@ func (d *deepEngine) buildCatalog(r *http.Request) ([]map[string]any, string, an
 	}
 	models = filterCatalogSelection(models, p.AgentModels, aliases)
 	meta, source := readCatalogMetadata(p.AccountsDir, realm)
-	data := catalogModelEntries(models, aliases, meta)
+	data := catalogModelEntries(models, aliases, meta, realm)
 	if realm == "" {
 		// Resolve metadata only through the same account and key filters as discovery.
 		// Duplicate IDs prefer the active default, then the stable realm order.
@@ -75,7 +75,7 @@ func (d *deepEngine) buildCatalog(r *http.Request) ([]map[string]any, string, an
 				continue
 			}
 			fields, _ := readCatalogMetadata(p.AccountsDir, exit)
-			for _, entry := range catalogModelEntries(ids, aliases, fields) {
+			for _, entry := range catalogModelEntries(ids, aliases, fields, exit) {
 				id := entry["id"].(string)
 				if byID[id] == nil {
 					entry["realm"] = exit
