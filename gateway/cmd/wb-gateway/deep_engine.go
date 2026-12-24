@@ -53,6 +53,7 @@ type deepPolicy struct {
 	dispatch.Config
 	Default       string                       `json:"default_realm"`
 	Aliases       map[string]string            `json:"aliases"`
+	AgentModels   []string                     `json:"agent_models,omitempty"`
 	Prompt        string                       `json:"prompt"`
 	MaxPayloadMB  int                          `json:"max_payload_mb,omitempty"`
 	ReplacePrompt bool                         `json:"replace_prompt"`
