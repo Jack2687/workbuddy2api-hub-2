@@ -1464,6 +1464,7 @@ def _canonical_model(acct, model):
 _KNOWN_VISION_IDS = {
     "qwen3-vl-235b", "qwen3.5-397b-a17b-vl",
     "qwen3.6-27b-vl", "kimi-k2.6-vl",
+    "glm-5.3-flash",  # Verified reading image payloads on CodeArts chat.
 }
 
 
