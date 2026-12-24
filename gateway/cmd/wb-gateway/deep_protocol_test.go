@@ -576,6 +576,39 @@ func TestDeepRowDerivedRates(t *testing.T) {
 	}
 }
 
+func TestCatalogSelectionFilter(t *testing.T) {
+	p := &deepPolicy{
+		Default:     "cn",
+		AgentModels: []string{"a"},
+		Aliases:     map[string]string{"alias-a": "a", "alias-b": "b"},
+		Config: dispatch.Config{
+			Keys:     []dispatch.Key{{ID: "k", Enabled: true, Secret: "sk", Realm: "cn"}},
+			Accounts: []dispatch.Account{{UID: "cn", Enabled: true, Realm: "cn", Models: []string{"a", "b", "c"}}},
+		},
+	}
+	p.ValidUntil = time.Now().Add(time.Minute).Unix()
+	d := &deepEngine{}
+	d.policy.Store(p)
+	r := httptest.NewRequest("GET", "/v1/models", nil)
+	r.Header.Set("Authorization", "Bearer sk")
+	w := httptest.NewRecorder()
+	d.catalog(w, r)
+	var got struct{ Data []map[string]any }
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil {
+		t.Fatalf("catalog status=%d body=%s", w.Code, w.Body.String())
+	}
+	ids := make([]string, 0, len(got.Data))
+	for _, item := range got.Data {
+		ids = append(ids, chatString(item["id"]))
+	}
+	if !slices.Equal(ids, []string{"a", "alias-a"}) {
+		t.Fatalf("selected catalog=%v, want [a alias-a]", ids)
+	}
+	if got := filterCatalogSelection([]string{"a", "b", "alias-a"}, nil, p.Aliases); len(got) != 3 {
+		t.Fatalf("unrestricted catalog=%v", got)
+	}
+}
+
 func TestCatalogAliasWithoutCache(t *testing.T) {
 	entry := catalogModelEntries([]string{"alias"}, map[string]string{"alias": "deepseek-v4.1-flash"}, nil)[0]
 	if entry["id"] != "alias" || entry["reasoning_default_effort"] != "high" || entry["max_output_tokens"] != 128000 {
