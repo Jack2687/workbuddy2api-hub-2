@@ -2437,7 +2437,7 @@ class CodeArtsStream(object):
         yield b"data: [DONE]\n\n"
 
 
-def _ensure_token(acct, force=False, failed_token=None):
+def _ensure_token(acct, force=False, failed_token=None, strict_refresh=False):
     """保证账号手上有一张当前可用的访问凭证。
 
     force=True 用于「上游刚回了 401/403」：凭证的 expiration 看起来还没到，
@@ -2446,15 +2446,15 @@ def _ensure_token(acct, force=False, failed_token=None):
     并发消费；传入 failed_token 时，若并发请求已经换到新凭证则直接复用。
     """
     if not force and not acct.expiring_soon() and not acct.expired():
-        return
+        return False
     # refresh_token 是一次性的：同一账号并发刷新会让后一个请求拿到已消费的
     # token。串行化，并在拿到锁后重新判断（前一个请求可能已经刷好了）。
     with acct._refresh_lock:
         if force:
             if failed_token and acct.auth.get("cloud_dragon_token") != failed_token:
-                return
+                return False
         elif not acct.expiring_soon() and not acct.expired():
-            return
+            return False
         try:
             token = refresh_token_for(acct.auth, proxy=acct.proxy)
         except CodeArtsAuthError as exc:
@@ -2465,10 +2465,11 @@ def _ensure_token(acct, force=False, failed_token=None):
             acct.pool.note_auth_failure(acct, str(exc))
             raise
         except CodeArtsError:
-            if force or acct.expired():
+            if force or strict_refresh or acct.expired():
                 raise
-            return
+            return False
         acct.update_auth(token)
+        return True
 
 
 def _model_unavailable_reason(message):
@@ -3989,9 +3990,22 @@ def drop_missing_bindings(accounts_dir, slots):
     return changed
 
 
+def _classify_keepalive_error(exc):
+    if isinstance(exc, CodeArtsAuthError):
+        return "auth_rejected", False
+    status = getattr(exc, "status", None)
+    if isinstance(exc, CodeArtsUnavailable) or status is None or status >= 500:
+        return "uncertain", True
+    return "error", False
+
+
 def keepalive(config):
     pool = pool_for(config["accounts_dir"])
     refreshed = 0
+    failed = 0
+    auth_rejected = 0
+    uncertain = 0
+    errors = []
     candidates = [
         acct for acct in list(pool.accounts)
         if not acct.disabled and (acct.expiring_soon() or acct.expired())
@@ -4005,12 +4019,47 @@ def keepalive(config):
                 time.sleep(delay)
         attempted += 1
         try:
-            _ensure_token(acct)
-            refreshed += 1
-        except CodeArtsError:
-            pass
-    return {"ok": True, "refreshed": refreshed,
-            "message": "已检查 %d 个账号，续期 %d 个" % (len(pool.accounts), refreshed)}
+            updated = _ensure_token(acct, strict_refresh=True)
+            if updated is not False:
+                refreshed += 1
+        except CodeArtsError as exc:
+            failed += 1
+            kind, token_state_uncertain = _classify_keepalive_error(exc)
+            if kind == "auth_rejected":
+                auth_rejected += 1
+            elif kind == "uncertain":
+                uncertain += 1
+            errors.append({
+                "uid": getattr(acct, "uid", ""),
+                "label": getattr(acct, "label", "") or getattr(acct, "uid", "") or "unknown",
+                "kind": kind,
+                "token_state_uncertain": token_state_uncertain,
+                "status": getattr(exc, "status", None),
+                "message": str(exc).strip() or exc.__class__.__name__,
+            })
+    ok = (failed == 0)
+    if ok:
+        message = "已检查 %d 个账号，续期 %d 个" % (len(pool.accounts), refreshed)
+    else:
+        parts = [
+            "已检查 %d 个账号，续期 %d 个，失败 %d 个"
+            % (len(pool.accounts), refreshed, failed)
+        ]
+        if auth_rejected:
+            parts.append("拒签需重登 %d 个" % auth_rejected)
+        if uncertain:
+            parts.append("网络/服务端结果不确定 %d 个（一次性 refresh_token 可能已被上游消费）" % uncertain)
+        parts.append("首个错误（%s）：%s" % (errors[0]["label"], errors[0]["message"]))
+        message = "，".join(parts)
+    return {
+        "ok": ok,
+        "refreshed": refreshed,
+        "failed": failed,
+        "auth_rejected": auth_rejected,
+        "uncertain": uncertain,
+        "errors": errors,
+        "message": message,
+    }
 
 
 def _credit_request(acct, method, path, payload=None, timeout=30.0):

@@ -178,10 +178,6 @@ func catalogModelEntry(id string, meta map[string]any) map[string]any {
 	}
 
 	vision := catalogBool(meta["supportsImages"]) && !catalogBool(meta["disabledMultimodal"])
-	if strings.EqualFold(id, "glm-5.3-flash") {
-		vision = false
-		item["vision_note"] = "上游宣告多模态但实际通道不支持读图，已修正为纯文本"
-	}
 	tools := catalogBool(meta["supportsToolCall"])
 	reasoning := chatMap(meta["reasoning"])
 	thinks, declared := meta["supportsReasoning"].(bool)

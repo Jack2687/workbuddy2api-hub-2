@@ -609,6 +609,65 @@ func TestCatalogSelectionFilter(t *testing.T) {
 	}
 }
 
+func TestCatalogSelectionSkipsProviderRealmsAndLoopbackPanel(t *testing.T) {
+	t.Setenv("WB_PANEL_LOOPBACK_OPEN", "1")
+	p := &deepPolicy{
+		Default:     "cn",
+		AgentModels: []string{"a"},
+		Aliases:     map[string]string{"alias-a": "a", "alias-b": "b"},
+		Config: dispatch.Config{
+			Keys: []dispatch.Key{
+				{ID: "k-cn", Enabled: true, Secret: "sk-cn", Realm: "cn"},
+				{ID: "k-ca", Enabled: true, Secret: "sk-ca", Realm: "codearts"},
+				{ID: "k-rc", Enabled: true, Secret: "sk-rc", Realm: "raccoon"},
+			},
+			Accounts: []dispatch.Account{
+				{UID: "cn", Enabled: true, Realm: "cn", Models: []string{"a", "b", "c"}},
+				{UID: "ca", Enabled: true, Realm: "codearts", Models: []string{"glm-5.2", "deepseek-v4"}},
+				{UID: "rc", Enabled: true, Realm: "raccoon", Models: []string{"rc-model-1"}},
+			},
+		},
+	}
+	p.ValidUntil = time.Now().Add(time.Minute).Unix()
+	d := &deepEngine{}
+	d.policy.Store(p)
+
+	fetchIDs := func(url, addr, secret string) []string {
+		t.Helper()
+		r := httptest.NewRequest("GET", url, nil)
+		if addr != "" {
+			r.RemoteAddr = addr
+		}
+		if secret != "" {
+			r.Header.Set("Authorization", "Bearer "+secret)
+		}
+		w := httptest.NewRecorder()
+		d.catalog(w, r)
+		var got struct{ Data []map[string]any }
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil {
+			t.Fatalf("catalog url=%s status=%d body=%s", url, w.Code, w.Body.String())
+		}
+		ids := make([]string, 0, len(got.Data))
+		for _, item := range got.Data {
+			ids = append(ids, chatString(item["id"]))
+		}
+		return ids
+	}
+
+	if ids := fetchIDs("http://example.org/v1/models", "", "sk-ca"); !slices.Equal(ids, []string{"deepseek-v4", "glm-5.2"}) {
+		t.Fatalf("codearts key catalog=%v, want [deepseek-v4 glm-5.2]", ids)
+	}
+	if ids := fetchIDs("http://example.org/v1/models?realm=raccoon", "", "sk-rc"); !slices.Equal(ids, []string{"rc-model-1"}) {
+		t.Fatalf("raccoon key catalog=%v, want [rc-model-1]", ids)
+	}
+	if ids := fetchIDs("http://127.0.0.1/v1/models?realm=cn", "127.0.0.1:12345", ""); !slices.Equal(ids, []string{"a", "alias-a", "alias-b", "b", "c"}) {
+		t.Fatalf("loopback panel catalog=%v, want [a alias-a alias-b b c]", ids)
+	}
+	if ids := fetchIDs("http://127.0.0.1/v1/models?realm=cn", "127.0.0.1:12345", "sk-cn"); !slices.Equal(ids, []string{"a", "alias-a"}) {
+		t.Fatalf("loopback key catalog=%v, want [a alias-a]", ids)
+	}
+}
+
 func TestCatalogAliasWithoutCache(t *testing.T) {
 	entry := catalogModelEntries([]string{"alias"}, map[string]string{"alias": "deepseek-v4.1-flash"}, nil)[0]
 	if entry["id"] != "alias" || entry["reasoning_default_effort"] != "high" || entry["max_output_tokens"] != 128000 {

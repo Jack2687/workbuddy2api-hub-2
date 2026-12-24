@@ -57,7 +57,9 @@ func (d *deepEngine) buildCatalog(r *http.Request) ([]map[string]any, string, an
 	if !ok {
 		return nil, "", nil, 401, "invalid API key"
 	}
-	models = filterCatalogSelection(models, p.AgentModels, aliases)
+	if realm != "codearts" && realm != "raccoon" && !(local && secret == "") {
+		models = filterCatalogSelection(models, p.AgentModels, aliases)
+	}
 	meta, source := readCatalogMetadata(p.AccountsDir, realm)
 	data := catalogModelEntries(models, aliases, meta)
 	if realm == "" {
