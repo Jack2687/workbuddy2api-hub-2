@@ -160,7 +160,7 @@ const accountCell = rowHtml.match(/<td style="text-align:center" data-label="账
 check('账号列里已无胶囊', accountCell && !/cool-pill/.test(accountCell[1]),
   accountCell && accountCell[1].slice(-120));
 check('账号行撞线详情收进「状态」列悬停提示，不再另起 cool-row',
-  /data-label="状态"><span class="badge warn" style="cursor:help" data-tip="[^"]*撞线[^"]*">撞线<\/span>/.test(rowHtml)
+  /data-label="状态"><span class="badge warn" style="cursor:help" data-tip="[^"]*撞线[^"]*">模型冷却<\/span>/.test(rowHtml)
   && !/class="cool-row"/.test(rowHtml), rowHtml.slice(-260));
 check('整段渲染只是一行（账号行本身）',
   (rowHtml.match(/<tr/g) || []).length === 1, (rowHtml.match(/<tr/g) || []).length);

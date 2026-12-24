@@ -4934,6 +4934,7 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '预计稍后归来': 'Expected back later',
     '429 软冷却上限（秒，指数退避封顶）': '429 soft cooldown cap (s, exponential backoff)',
     '模型级 429 冷却: ': 'Model 429 cooldown: ',
+    '模型冷却': 'Model cooling',
     '模型冷却(': 'Model cooling (',
     '预算 ≈ ': 'budget ≈ ',
     // 剩余用量（batch 2）：分段记账、按模型总剩余、未参与标记。
@@ -6325,6 +6326,7 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     "导入小浣熊账号": "匯入小浣熊帳號",
     "429 软冷却上限（秒，指数退避封顶）": "429 軟冷卻上限（秒，指數退避封頂）",
     "模型级 429 冷却: ": "模型級 429 冷卻: ",
+    "模型冷却": "模型冷卻",
     "模型冷却(": "模型冷卻(",
     "点击查看积分与钱包明细": "點擊查看積分與錢包明細",
     "点击查询积分明细": "點擊查詢積分明細",
@@ -23106,8 +23108,8 @@ function accountRow(a){
   const limitTip = modelLimitHits.map(([mid, v]) =>
     String(mid) + ' · 今日已用 ' + fmt(v) + ' / 上限 ' + fmt(modelLimitVal) + ' token（本地 0 点恢复）'
   ).join('\n');
-  const capLabel = capItems.length > 1 ? ('撞线 ' + capItems.length) : '撞线';
-  const plainLabel = plainCoolItems.length > 1 ? ('限流 ' + plainCoolItems.length) : '限流';
+  const capLabel = capItems.length > 1 ? ('模型冷却 ' + capItems.length) : '模型冷却';
+  const plainLabel = plainCoolItems.length > 1 ? ('模型冷却 ' + plainCoolItems.length) : '模型冷却';
   const limitLabel = modelLimitHits.length > 1 ? ('达限 ' + modelLimitHits.length) : '达限';
   const state = a.accountBanned
               ? '<span class="badge bad" style="cursor:help" data-tip="' + esc('上游已封禁该账号（403 / code 11140），已停止派发与自动任务。官方申诉解封后请在面板手动启用；不会自动恢复。' + errSnippet) + '">账号封禁</span>'
@@ -23119,7 +23121,7 @@ function accountRow(a){
               : a.creditLimitReached ? '<span class="badge warn" style="cursor:help" data-tip="' + esc('今日已消费 ' + Number(a.dailyCreditsToday || 0).toFixed(2) + ' / ' + (a.dailyCreditLimit || 0) + ' 积分，仅免费模型可用（本地 0 点恢复）') + '">积分限额</span>'
               : a.breakerFor ? '<span class="badge bad" style="cursor:help" data-tip="' + esc('上游连续失败触发熔断，本窗口内不接单；账号与凭证本身没问题，' + fmtLeft(a.breakerFor) + '后自动恢复') + '">熔断 ' + fmtLeft(a.breakerFor) + '</span>'
               : a.degradeFor ? '<span class="badge warn" style="cursor:help" data-tip="' + esc('连续未知失败进入降权窗口，' + fmtLeft(a.degradeFor) + '后恢复') + '">降权 ' + fmtLeft(a.degradeFor) + '</span>'
-              : a.inCooldown ? '<span class="badge warn"' + (Number(a.softStreak || 0) > 1 ? ' style="cursor:help" data-tip="连续软限流 ' + Number(a.softStreak) + ' 次，冷却时间按 2 倍递增"' : '') + '>冷却 ' + (a.cooldownFor||0) + 's</span>'
+              : a.inCooldown ? '<span class="badge warn"' + (Number(a.softStreak || 0) > 1 ? ' style="cursor:help" data-tip="连续软限流 ' + Number(a.softStreak) + ' 次，冷却时间按 2 倍递增"' : '') + '>冷却中</span>'
               : capItems.length
               ? '<span class="badge warn" style="cursor:help" data-tip="' + esc(capTip) + '">' + capLabel + '</span>'
               : plainCoolItems.length

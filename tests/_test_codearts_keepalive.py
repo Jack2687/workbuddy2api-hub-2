@@ -123,18 +123,19 @@ class CodeArtsKeepaliveFailureTests(unittest.TestCase):
 
     def test_scheduler_logs_error_when_codearts_keepalive_not_ok(self):
         logs = []
-        pool = mock.Mock()
-        pool.dir = "C:\\fake-accounts"
-        sched = wb_scheduler.Scheduler(pool)
-        sched.log = logs.append
         fake_res = {
             "ok": False,
             "refreshed": 0,
             "failed": 1,
             "message": "已检查 1 个账号，续期 0 个，失败 1 个",
         }
-        with mock.patch.object(wb_codearts, "load_config", return_value={"enabled": True}), \
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(wb_codearts, "load_config", return_value={"enabled": True}), \
                 mock.patch.object(wb_codearts, "keepalive", return_value=fake_res):
+            pool = mock.Mock()
+            pool.dir = d
+            sched = wb_scheduler.Scheduler(pool)
+            sched.log = logs.append
             refreshed = sched._run_codearts_keepalive(True)
 
         self.assertEqual(refreshed, 0)
