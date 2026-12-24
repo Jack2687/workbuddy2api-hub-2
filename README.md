@@ -209,6 +209,9 @@ python -X utf8 tests/run_all.py
 
 ### Unreleased
 
+- CodeArts 的 `glm-5.3-flash` 已作为普通模型发布，但旧福利种子仍把它排除在 `provider-catalog.json` 的 `models` 之外，导致勾选后 Magpie 只拉到 3 个。现在按上游实际 `benefit` 标志分类同步到 Go 目录，并持久化与 `model_entries()` 一致的推理元数据（`glm-5.3-flash` 标记为不可关闭思考，其它已知模型保留支持的推理档位）。
+- `glm-5.3-flash` is now a regular CodeArts model, but the stale benefit seed kept it out of `provider-catalog.json` `models`, leaving Magpie with three of four selected models. Classification now follows the live `benefit` flag and persists reasoning metadata consistent with `model_entries()` (including always-thinking `glm-5.3-flash`).
+
 - Go 内核 `/v1/models` 现在以缓存 `product-config` 的 `agents[].models` 作为当前模型清单，不再混入硬编码历史模型或仅存在于 `models[]` 元数据中的已下架模型；外部客户端的模型发现同时遵循面板「模型清单」勾选。
 - The Go engine now builds `/v1/models` from the cached product-config `agents[].models` active list instead of merging the bundled legacy list or stale `models[]` metadata, and external model discovery follows the panel's model selection.
 

@@ -84,13 +84,13 @@ CHECKIN_CAMPAIGN_TYPES = ("USER_LOGIN",)
 HEADER_MAAS_TYPE = "maas_type"
 MAAS_BENEFIT = "benefit"
 
-#: 冷启动种子：首次发现前也能列出/路由福利模型。
-#: deepseek-v4-flash-0731 / deepseek-v4-pro-0813 已从福利网关下线（2026-12-01 实测 TM.000010051），不再作为种子。
-SEED_BENEFIT_MODELS = (
-    "glm-5.3-flash",
-)
+#: 冷启动福利模型种子。glm-5.3-flash 已由上游作为普通模型发布（benefit=False），
+#: 归入 SEED_KNOWN_MODELS；deepseek-v4-flash-0731 / deepseek-v4-pro-0813 已下线。
+#: 分类始终以实时发现的 benefit 标志为准，不用静态种子覆盖普通模型。
+SEED_BENEFIT_MODELS = ()
 SEED_KNOWN_MODELS = (
     "GLM-5.2", "GLM-5.2-ArkTS-SPARK", "GLM-5.1", "GLM-4.7",
+    "glm-5.3-flash",
     "OpenPangu-2.0-Pro", "OpenPangu-2.0-Flash",
     "Qwen3-VL-235B", "Qwen3.5-397B-A17B-VL", "Qwen3.6-27B-VL",
 )
@@ -1714,7 +1714,9 @@ def fetch_models(acct, timeout=20.0, auto_claim=True):
         metadata = {}
         for m in merged:
             mid = str(m["id"])
-            if acct.is_benefit(mid) or mid in SEED_BENEFIT_MODELS:
+            # Classify by live discovery (acct.model_benefit), not static seeds:
+            # glm-5.3-flash is a regular model upstream now.
+            if acct.is_benefit(mid):
                 continue
             routing.append(mid)
             ctx = int(m.get("context_window") or 0)
@@ -1734,6 +1736,17 @@ def fetch_models(acct, timeout=20.0, auto_claim=True):
                 meta["descriptionZh"] = str(m["desc"])
             if m.get("credits"):
                 meta["credits"] = m["credits"]
+            # Persist the same reasoning capabilities model_entries() exposes so
+            # the Go /v1/models catalog does not fall back to WorkBuddy defaults.
+            efforts = REASONING_EFFORTS.get(mid.lower())
+            if efforts:
+                meta["supportsReasoning"] = True
+                meta["reasoning"] = {
+                    "supportedEfforts": list(efforts),
+                    "canDisableThinking": "none" in efforts,
+                }
+            if mid.lower() == "glm-5.3-flash":
+                meta["onlyReasoning"] = True
             metadata[mid.lower()] = meta
         wb_provider_catalog.save_models(
             acct.pool.folder, acct.uid, routing, now=acct.models_fetched_at,
