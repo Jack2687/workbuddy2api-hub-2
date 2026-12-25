@@ -5251,7 +5251,7 @@ def save_gateway_mode(accounts_dir, engine, routes, fallback):
 #: Go's strict policy parser ignores (keepalive.go parses it leniently).
 TOKEN_KEEPALIVE_KEY = "token_keepalive"
 TOKEN_KEEPALIVE_DEFAULTS = {
-    "enabled": True,
+    "enabled": False,
     "lead_hours": 72,
     "idle_hours": 24,
     "spacing_seconds": 15,

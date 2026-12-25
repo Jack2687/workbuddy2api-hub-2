@@ -44,7 +44,7 @@ type keepaliveConfig struct {
 
 func defaultKeepaliveConfig() keepaliveConfig {
 	return keepaliveConfig{
-		Enabled:    true,
+		Enabled:    false,
 		LeadSec:    keepaliveDefaultLeadSec,
 		IdleSec:    keepaliveDefaultIdleSec,
 		SpacingSec: keepaliveDefaultSpaceSec,

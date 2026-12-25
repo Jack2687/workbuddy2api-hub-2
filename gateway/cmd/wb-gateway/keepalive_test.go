@@ -22,18 +22,21 @@ func refreshJWTWithIAT(uid string, iat, expiry int64) string {
 
 func TestKeepaliveConfigLenientParsing(t *testing.T) {
 	def := defaultKeepaliveConfig()
+	if def.Enabled {
+		t.Fatalf("default keepalive must be disabled: %+v", def)
+	}
 	for _, raw := range []string{`{}`, `{"token_keepalive":null}`, `{"token_keepalive":"bad"}`, `not json`} {
 		if got := parseKeepaliveSettings([]byte(raw)); got != def {
 			t.Fatalf("default fallback mismatch for %s: %+v", raw, got)
 		}
 	}
-	got := parseKeepaliveSettings([]byte(`{"token_keepalive":{"enabled":false,"lead_hours":48,"idle_hours":12,"spacing_seconds":30}}`))
-	if got.Enabled || got.LeadSec != 48*3600 || got.IdleSec != 12*3600 || got.SpacingSec != 30 {
+	got := parseKeepaliveSettings([]byte(`{"token_keepalive":{"enabled":true,"lead_hours":48,"idle_hours":12,"spacing_seconds":30}}`))
+	if !got.Enabled || got.LeadSec != 48*3600 || got.IdleSec != 12*3600 || got.SpacingSec != 30 {
 		t.Fatalf("explicit config mismatch: %+v", got)
 	}
 	// Mixed valid and invalid fields: only valid fields override defaults.
-	mixed := parseKeepaliveSettings([]byte(`{"token_keepalive":{"enabled":"false","lead_hours":-2,"idle_hours":48,"spacing_seconds":1}}`))
-	if !mixed.Enabled || mixed.LeadSec != def.LeadSec || mixed.IdleSec != 48*3600 || mixed.SpacingSec != def.SpacingSec {
+	mixed := parseKeepaliveSettings([]byte(`{"token_keepalive":{"enabled":"true","lead_hours":-2,"idle_hours":48,"spacing_seconds":1}}`))
+	if mixed.Enabled || mixed.LeadSec != def.LeadSec || mixed.IdleSec != 48*3600 || mixed.SpacingSec != def.SpacingSec {
 		t.Fatalf("mixed config fallback mismatch: %+v", mixed)
 	}
 	frac := parseKeepaliveSettings([]byte(`{"token_keepalive":{"lead_hours":1.5,"idle_hours":1,"spacing_seconds":3.5}}`))
@@ -212,7 +215,7 @@ func TestKeepaliveStepPacingBackoffAndOutcomes(t *testing.T) {
 	}
 	writeAcct("u1")
 	writeAcct("u2")
-	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"token_keepalive":{"spacing_seconds":15}}`), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"token_keepalive":{"enabled":true,"spacing_seconds":15}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -289,12 +292,18 @@ func TestKeepaliveStepPacingBackoffAndOutcomes(t *testing.T) {
 		t.Fatalf("success must clear failure count: out=%s fails=%d", out, st.fails[failedUID])
 	}
 
-	// Disabled config stops all attempts.
+	// Disabled config (and omitted key default) stops all attempts.
 	engine.policy.Store(policy)
-	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"token_keepalive":{"enabled":false}}`), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	beforeCalls := len(calls)
+	if out := st.step(context.Background(), w, t0.Add(7000*time.Second)); out != "disabled" || len(calls) != beforeCalls {
+		t.Fatalf("default omitted config must not call refresh: out=%s", out)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"token_keepalive":{"enabled":false}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
 	if out := st.step(context.Background(), w, t0.Add(7200*time.Second)); out != "disabled" || len(calls) != beforeCalls {
 		t.Fatalf("disabled config must not call refresh: out=%s", out)
 	}
@@ -371,7 +380,7 @@ func TestKeepaliveConcurrentStepsNeverOverlap(t *testing.T) {
 		"refreshToken": "rt-u1", "expiresAt": exp,
 	}
 	refreshSave(t, filepath.Join(dir, "u1.json"), doc)
-	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"token_keepalive":{"spacing_seconds":3}}`), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"token_keepalive":{"enabled":true,"spacing_seconds":3}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	engine := &deepEngine{resident: true}

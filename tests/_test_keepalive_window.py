@@ -110,14 +110,14 @@ class ManagedKeepaliveSettingsTests(unittest.TestCase):
     def test_defaults_and_partial_update_preserve_other_keys(self):
         with tempfile.TemporaryDirectory(prefix="tk-settings-") as directory:
             cfg = wb_settings.token_keepalive(directory)
-            self.assertEqual(cfg, {"enabled": True, "lead_hours": 72, "idle_hours": 24, "spacing_seconds": 15})
+            self.assertEqual(cfg, {"enabled": False, "lead_hours": 72, "idle_hours": 24, "spacing_seconds": 15})
             wb_settings.save(directory, {"theme": "keep-me", "token_keepalive": {"lead_hours": 12}})
             cfg = wb_settings.token_keepalive(directory)
             self.assertEqual(cfg["lead_hours"], 12)
             self.assertEqual(cfg["idle_hours"], 24)
-            updated = wb_settings.set_token_keepalive(directory, {"idle_hours": 36.5, "enabled": False})
+            updated = wb_settings.set_token_keepalive(directory, {"idle_hours": 36.5, "enabled": True})
             self.assertEqual(updated["idle_hours"], 36.5)
-            self.assertFalse(updated["enabled"])
+            self.assertTrue(updated["enabled"])
             self.assertEqual(updated["lead_hours"], 12)
             saved = wb_settings.load(directory)
             self.assertEqual(saved.get("theme"), "keep-me")
@@ -170,7 +170,7 @@ class ManagedKeepaliveSettingsTests(unittest.TestCase):
 
             # Lenient reader falls back per field if someone hand-edits settings.json.
             wb_settings.save(directory, {"token_keepalive": {"enabled": "bad", "lead_hours": 10}})
-            self.assertEqual(wb_settings.token_keepalive(directory)["enabled"], True)
+            self.assertEqual(wb_settings.token_keepalive(directory)["enabled"], False)
             self.assertEqual(wb_settings.token_keepalive(directory)["lead_hours"], 10)
 
 
