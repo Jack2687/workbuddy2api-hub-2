@@ -77,6 +77,7 @@ type deepEngine struct {
 	renewMu      sync.Mutex
 	renewAfter   map[string]int64
 	resident     bool
+	auth401      atomic.Pointer[refresh401Tracker]
 	cooldownMu   sync.Mutex
 	lastCooldown []byte
 
@@ -1259,6 +1260,14 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 			errKind = out.kind
 			outcome = "failed"
 			break
+		}
+		// A chat 401 can mean an upstream-revoked access token whose local exp is
+		// still weeks away. Kick a bounded background credential refresh in
+		// managed mode while keeping this request's retry/rotation unchanged.
+		// Match retryPreEmit's exact status==401 condition: upstream 401 can be
+		// classified as http_error or unexpected_status depending on transport.
+		if chat && status == 401 && r.Context().Err() == nil {
+			g.scheduleRefreshAfter401(a.UID, a.Realm)
 		}
 		retry5xx := p.RetryTransient && out.safeRetry && chat && out.kind == "http_error" && (status == 500 || status == 502 || status == 503 || status == 504) && len(input.Exclude) == 0
 		retryPreEmit := chat && (status == 401 || out.kind == "dial_error" || out.kind == "header_timeout")

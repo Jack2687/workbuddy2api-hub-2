@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -136,12 +137,16 @@ func exchangeRefresh(parent context.Context, a refreshAccount, proxy string, tr 
 	if err := ctx.Err(); err != nil {
 		return "", "", 0, err
 	}
-	ctx, err := refreshProxyContext(ctx, proxy)
-	if err != nil {
-		return "", "", 0, err
-	}
-	if strings.EqualFold(strings.TrimSpace(os.Getenv("WB_TLS_FINGERPRINT")), "node") {
-		return "", "", 0, errRefreshProxy
+	var err error
+	// In explicit node mode route the refresh HTTPS exchange through the local
+	// uTLS bridge (it handles upstream proxy chaining via X-WB-Upstream-Proxy),
+	// so the wire ClientHello matches node fingerprint instead of Go's stdlib.
+	useBridge := strings.EqualFold(strings.TrimSpace(os.Getenv("WB_TLS_FINGERPRINT")), "node")
+	if !useBridge {
+		ctx, err = refreshProxyContext(ctx, proxy)
+		if err != nil {
+			return "", "", 0, err
+		}
 	}
 	var base, domain, origin, ua, source, lang string
 	switch a.Realm {
@@ -188,7 +193,15 @@ func exchangeRefresh(parent context.Context, a refreshAccount, proxy string, tr 
 		req.Header.Set("X-Enterprise-Id", a.EnterpriseID)
 	}
 	// One exchange, no Client redirect policy, no retries on ambiguous failures.
-	resp, err := tr.RoundTrip(req)
+	var resp *http.Response
+	if useBridge {
+		resp, err = roundTripRefreshBridge(ctx, req, proxy)
+		if err != nil && errors.Is(err, errRefreshProxy) {
+			return "", "", 0, errRefreshProxy
+		}
+	} else {
+		resp, err = tr.RoundTrip(req)
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return "", "", 0, ctx.Err()
