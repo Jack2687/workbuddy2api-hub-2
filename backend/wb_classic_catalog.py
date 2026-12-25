@@ -723,6 +723,19 @@ def parse_remote_catalog(payload):
                 walk(value)
 
     walk(payload)
+
+    # A few live models (e.g. hy4flash-free / hy4flash) appear only in the
+    # per-model meta and the modelIds arrays, not in agents[].models. They are
+    # still current models the picker must offer, so keep the ones that are
+    # default or confirmed-free. Legacy ids and media-only models stay out -
+    # curate_remote_catalog() re-filters media and variant builds anyway.
+    for mid, item in meta.items():
+        if mid in seen:
+            continue
+        if item.get("isDefault") or mid in wb_accounts.CONFIRMED_FREE_MODEL_IDS:
+            seen.add(mid)
+            ids.append(mid)
+
     return ids, meta
 
 
