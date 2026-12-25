@@ -184,6 +184,17 @@ func (g *gateway) admin(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "POST" && r.URL.Path == "/probe" && g.deep != nil:
 		http.NewResponseController(w).SetWriteDeadline(time.Now().Add(45 * time.Second))
 		g.probe(w, r)
+	case r.Method == "POST" && r.URL.Path == "/tls-bridge":
+		var req struct {
+			Address string `json:"address"`
+			Secret  string `json:"secret"`
+		}
+		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+		if err != nil || json.Unmarshal(data, &req) != nil || setRefreshBridgeEndpoint(req.Address, req.Secret) != nil {
+			http.Error(w, "invalid bridge endpoint", 400)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"ok": true, "epoch": g.cfg.Epoch})
 	case r.Method == "POST" && g.panel != nil && r.URL.Path == "/refresh-account":
 		http.NewResponseController(w).SetWriteDeadline(time.Now().Add(45 * time.Second))
 		var req struct {
