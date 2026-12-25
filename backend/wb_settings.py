@@ -971,8 +971,15 @@ def set_api_keys(accounts_dir, keys, delete_ids=None):
         cleaned = []
         seen = set()
         seen_ids = set()
+        old_by_id = {old["id"]: old for old in previous}
         for raw in keys or []:
             raw_id = str((raw or {}).get("id") or "").strip() if isinstance(raw, dict) else ""
+            # Upsert 模式下墓碑 id 永不通过提交变回活跃行（保留删除审计与历史用量
+            # 归属，对齐外部 Key 模块语义）；同一 id 同时提交和删除时删除优先。
+            if upsert and raw_id:
+                prev_row = old_by_id.get(raw_id)
+                if raw_id in drop or (prev_row is not None and prev_row.get("deleted_at")):
+                    continue
             entry = _clean_key_entry(raw)
             if entry is None:
                 continue
