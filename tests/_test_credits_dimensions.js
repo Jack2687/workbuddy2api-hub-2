@@ -17,6 +17,8 @@ const script = dashboardScript();
 assert.ok(html.includes('id="tabIntlAvailCred"'), '国际版卡片应有 tabIntlAvailCred');
 assert.ok(html.includes('id="tabCnAvailCred"'), '国内版卡片应有 tabCnAvailCred');
 assert.ok(html.includes('id="tabIntlCredits"'), '国际版卡片应保留总剩余挂点');
+assert.ok(html.includes('id="tabIntlAcctsDetail"'), '国际版卡片应有账号明细拆分挂点');
+assert.ok(html.includes('id="tabCnAcctsDetail"'), '国内版卡片应有账号明细拆分挂点');
 assert.ok(!/0\/0 可用/.test(html), '旧文案「0/0 可用」应已改为「0/0 账号」');
 
 /* ---- 行为：updateUI 按维度求和 ------------------------------------- */
@@ -132,5 +134,28 @@ assert.strictEqual(text('tabCnAvailCred'), '400', '短暂冷却账号的积分�
 assert.strictEqual(fakeExpNum.textContent, '40', '冷却账号的临期包仍计入临期提醒，死号的 999 不计入: ' + fakeExpNum.textContent);
 assert.strictEqual(el('tabCnExpiring7').dataset.empty, '0', '有可用临期包时黄条正常显示');
 assert.ok(inner('tabCnAccts').includes('>1</b>/3'), '冷却账号不计入健康可用 N/M（1/3），与右侧「可用」一致: ' + inner('tabCnAccts'));
+
+/* 区域卡片底部明细拆分：正常 / 异常 / 停用 / 共（吊销与封禁即使已自动禁用仍归异常） */
+window.ACCOUNTS = [
+  {uid: 'ok1', realm: 'cn', enabled: true, credits: {remain: 100}},
+  {uid: 'ok2', realm: 'cn', enabled: true, credits: {remain: 100}},
+  {uid: 'rev1', realm: 'cn', enabled: false, refreshRevoked: true, refreshRevocationConfirmed: true, tokenExpired: true, credits: {remain: 100}},
+  {uid: 'ban1', realm: 'cn', enabled: false, accountBanned: true, credits: {remain: 100}},
+  {uid: 'cool1', realm: 'cn', enabled: true, inCooldown: true, credits: {remain: 100}},
+  {uid: 'off1', realm: 'cn', enabled: false, credits: {remain: 100}},
+  {uid: 'iok1', realm: 'intl', enabled: true, credits: {remain: 50}},
+];
+api.updateUI();
+const cnDetail = inner('tabCnAcctsDetail');
+assert.ok(cnDetail.includes('正常 2'), '国内版应显示正常 2: ' + cnDetail);
+assert.ok(cnDetail.includes('rc-sub-bad') && cnDetail.includes('异常 3'), '吊销/封禁(即便已禁用)与冷却应归异常 3 并标红: ' + cnDetail);
+assert.ok(cnDetail.includes('停用 1'), '仅人工停用且凭证正常应显示停用 1: ' + cnDetail);
+assert.ok(cnDetail.includes('共 6'), '应显示总计共 6: ' + cnDetail);
+assert.strictEqual(el('tabCnAcctsDetail').title, '正常 2 · 异常 3 · 停用 1 · 共 6');
+const intlDetail = inner('tabIntlAcctsDetail');
+assert.ok(intlDetail.includes('正常 1'), '国际版应显示正常 1: ' + intlDetail);
+assert.ok(intlDetail.includes('rc-sub-zero') && intlDetail.includes('异常 0'), '无异常时应显示异常 0 且使用 rc-sub-zero: ' + intlDetail);
+assert.ok(!intlDetail.includes('停用 '), '无停用账号时不赘述停用项: ' + intlDetail);
+assert.ok(intlDetail.includes('共 1'), '国际版应显示共 1: ' + intlDetail);
 
 console.log('_test_credits_dimensions.js: all assertions passed');

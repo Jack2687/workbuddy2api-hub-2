@@ -221,6 +221,7 @@ func diskRefreshOptionsWith(ctx context.Context, dir, uid string, tr http.RoundT
 		doc["refreshRevoked"] = json.RawMessage("true")
 		doc["tokenExpired"] = json.RawMessage("true")
 		doc["authFailed401"] = json.RawMessage("true")
+		doc["enabled"] = json.RawMessage("false")
 		doc["lastAuthError"], _ = json.Marshal(revoked)
 		doc["lastAuthErrorAt"], _ = json.Marshal(time.Now().Unix())
 	} else if exchangeErr != nil {

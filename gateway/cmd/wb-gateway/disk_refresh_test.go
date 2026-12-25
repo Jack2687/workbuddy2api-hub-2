@@ -285,7 +285,7 @@ func TestDiskRefreshRevoked(t *testing.T) {
 			}
 			when, _ := saved["lastAuthErrorAt"].(float64)
 			if saved["refreshRevoked"] != true || saved["tokenExpired"] != true ||
-				saved["authFailed401"] != true || saved["lastAuthError"] != tc.want || when < float64(now) ||
+				saved["authFailed401"] != true || saved["enabled"] != false || saved["lastAuthError"] != tc.want || when < float64(now) ||
 				saved["accessToken"] != doc["accessToken"] || saved["refreshToken"] != doc["refreshToken"] || bytes.Contains(raw, []byte("private-detail")) {
 				t.Fatal("missing revocation, changed credentials or unredacted error")
 			}
@@ -303,6 +303,7 @@ func TestDiskRefreshRevoked(t *testing.T) {
 				}
 			}
 			saved["refreshRevoked"], saved["lastAuthError"] = false, ""
+			saved["enabled"] = true
 			saved["refreshToken"], saved["accessToken"] = "new-login", refreshJWT("acct", now+600)
 			refreshSave(t, path, saved)
 			if err := diskAccounts(dir, []byte("{}"), p); err != nil || len(p.Accounts) != 1 || len(p.Renew) != 1 {

@@ -1909,6 +1909,8 @@ class Account(object):
         # A future local exp does not override an explicit upstream revocation.
         self.token_expired = not self.access_token or bool(diagnostic)
         self.auth_failed_401 = diagnostic.startswith("HTTP 401")
+        if diagnostic:
+            self.enabled = False
         try:
             self.last_auth_error_at = max(
                 0.0, float(data.get("lastAuthErrorAt") or 0))
@@ -2938,6 +2940,8 @@ class Account(object):
                 self.refresh_revoked = True
                 self.token_expired = True
                 self.auth_failed_401 = True
+                if diagnostic:
+                    self.enabled = False
                 self.last_auth_error = err_msg[:500]
                 self.last_auth_error_at = time.time()
                 reason = "上游已吊销会话" if diagnostic else "登录凭据不可续期"
