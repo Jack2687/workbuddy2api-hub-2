@@ -67,7 +67,10 @@ func TestDeepWire(t *testing.T) {
 			}
 		}
 		d := json.NewDecoder(bytes.NewReader(p.Upstream.Body))
-		if profile == "cli" || profile == "vscode" {
+		if profile == "cli" || profile == "vscode" || profile == "desktop_compat" {
+			if p.Upstream.Encoding != "gzip" {
+				t.Fatalf("%s expected gzip encoding, got %q", profile, p.Upstream.Encoding)
+			}
 			z, e := gzip.NewReader(bytes.NewReader(p.Upstream.Body))
 			if e != nil {
 				t.Fatal(e)
@@ -94,8 +97,13 @@ func TestDeepWire(t *testing.T) {
 				t.Fatal("cli must strip prompt_cache_retention")
 			}
 		}
-		if profile == "desktop_compat" && chatMap(msgs[1])["conversationRequestId"] != turn {
-			t.Fatal("turn")
+		if profile == "desktop_compat" {
+			if chatMap(msgs[1])["conversationRequestId"] != turn {
+				t.Fatal("turn")
+			}
+			if obj["cache_retention"] != "long" {
+				t.Fatalf("desktop_compat expected cache_retention=long, got %v", obj["cache_retention"])
+			}
 		}
 	}
 }
@@ -142,7 +150,19 @@ func TestDiskIdentityCLIAndStainlessHeaders(t *testing.T) {
 	if h3["x-stainless-package-version"] != "7.39.0" || h3["x-stainless-os"] != "Linux" || h3["x-stainless-arch"] != "arm64" {
 		t.Fatalf("desktop_compat missing stainless headers: %v", h3)
 	}
+	if h3["X-Agent-Core"] != "agent-cli" {
+		t.Fatalf("desktop_compat missing X-Agent-Core=agent-cli: %v", h3)
+	}
+	if h3["X-IDE-Version"] != "5.13.2" || h3["User-Agent"] != "WorkBuddy/5.13.2 WorkBuddy/5.13.2 CLI/2.185.0" {
+		t.Fatalf("unexpected CN desktop version headers: %v", h3)
+	}
 	if _, has := h3["x-stainless-timeout"]; has {
 		t.Fatalf("desktop_compat must not send x-stainless-timeout: %v", h3)
+	}
+	t.Setenv("WB_IDENTITY_OS", "MacOS")
+	docIntl := diskCredential{UID: "u2", AccessToken: "sk-test-token", Realm: "intl"}
+	_, _, h4, _, ok4 := diskIdentity(docIntl, diskAccountDetails{Product: "workbuddy"}, &diskAccountOptions{})
+	if !ok4 || h4["X-IDE-Version"] != "5.13.4" || h4["User-Agent"] != "WorkBuddy/5.13.4 workbuddy-ai/5.13.4 CLI/2.185.0" || h4["X-Client-Platform"] != "macos" {
+		t.Fatalf("unexpected Intl desktop version/platform headers: %v", h4)
 	}
 }

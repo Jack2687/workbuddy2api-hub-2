@@ -70,6 +70,9 @@ func prepareDeepWire(plan *nativePlan, base map[string]string, profile, model st
 			}
 			data["cache_retention"] = "long"
 		} else {
+			if _, ok := data["cache_retention"]; !ok {
+				data["cache_retention"] = "long"
+			}
 			msgs := chatList(data["messages"])
 			for i := len(msgs) - 1; i >= 0; i-- {
 				m := chatMap(msgs[i])
@@ -92,7 +95,7 @@ func prepareDeepWire(plan *nativePlan, base map[string]string, profile, model st
 		}
 		u.Body = raw
 	}
-	if profile == "cli" || profile == "vscode" {
+	if profile == "cli" || profile == "vscode" || profile == "desktop_compat" {
 		var buf bytes.Buffer
 		zw := gzip.NewWriter(&buf)
 		if _, err := zw.Write(u.Body); err != nil {

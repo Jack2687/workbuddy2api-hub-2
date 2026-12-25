@@ -30,6 +30,8 @@ var (
 type refreshAccount struct {
 	UID, Realm, Domain, EnterpriseID, Source string
 	AccessToken, RefreshToken                string
+	DeviceToken                              string
+	Device                                   string `json:"device_token"`
 	APIKey, AccountBanned, RefreshRevoked    bool
 	Enabled                                  *bool
 	ExpiresAt                                json.RawMessage

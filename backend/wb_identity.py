@@ -67,11 +67,11 @@ import uuid
 
 import wb_settings
 
-# 5.12.5 实测（国际版桌面客户端 5.12.5 真机抓包）: 对话请求的版本号与 UA。
-# UA 末段 CLI/2.181.0 是客户端内置 CLI 的版本（cli/package.json），不是桌面端
+# 5.13.4 实测（本机国际版桌面客户端 5.13.4 app.asar 解包）: 对话请求的版本号与 UA。
+# UA 末段 CLI/2.185.0 是客户端内置 CLI 的版本（cli/package.json），不是桌面端
 # 自己的版本。
-DESKTOP_VERSION_INTL = "5.12.5"
-DESKTOP_CLI_INTL = "2.181.0"
+DESKTOP_VERSION_INTL = "5.13.4"
+DESKTOP_CLI_INTL = "2.185.0"
 # 对话请求由客户端内置 CLI 子进程发出，该进程带 CLIENT_INFO_IDE_TYPE=WorkBuddy
 # （sidecar-manager.js 硬编码），buildUserAgent 里 platform 段取它、application
 # 段取 product.json 的 applicationName（国际版为 workbuddy-ai），所以首段是大写
@@ -81,8 +81,8 @@ DESKTOP_CLI_INTL = "2.181.0"
 DESKTOP_UA_INTL = (
     f"WorkBuddy/{DESKTOP_VERSION_INTL} workbuddy-ai/{DESKTOP_VERSION_INTL} CLI/{DESKTOP_CLI_INTL}"
 )
-# CN version defaults from workbuddy2api-panel 2026-12-16 5.13.1 capture.
-DESKTOP_VERSION_CN = "5.13.1"
+# CN version defaults from official 5.13.2 installer package (built 2026-12-16).
+DESKTOP_VERSION_CN = "5.13.2"
 DESKTOP_CLI_CN = "2.185.0"
 DESKTOP_UA_CN = (
     f"WorkBuddy/{DESKTOP_VERSION_CN} WorkBuddy/{DESKTOP_VERSION_CN} CLI/{DESKTOP_CLI_CN}"
@@ -256,7 +256,7 @@ def desktop_ua(realm):
 
 
 def checkin_ua(realm):
-    """Electron full browser UA sent by desktop 5.12.5/5.13.1 on checkin endpoints."""
+    """Electron full browser UA sent by desktop 5.13.4/5.13.2 on checkin endpoints."""
     ver = desktop_version(realm)
     if realm == "cn":
         brand = "WorkBuddy/%s" % ver
@@ -270,10 +270,10 @@ def checkin_ua(realm):
 
 
 def _client_platform():
-    """Lowercase OS platform token matching X-Client-Platform (windows/darwin/linux)."""
+    """Lowercase OS platform token matching X-Client-Platform (windows/macos/linux)."""
     name = _identity_os().strip().lower()
     if name in ("macos", "darwin"):
-        return "darwin"
+        return "macos"
     if name in ("windows", "win32"):
         return "windows"
     return name or "linux"
@@ -589,6 +589,7 @@ def build_identity_headers(product, realm, uid, token,
             sdk_headers.pop("x-stainless-timeout", None)
             headers.update(sdk_headers)
             headers["X-Agent-Runtime"] = "local-agent"
+            headers["X-Agent-Core"] = "agent-cli"
             headers["baggage"] = (
                 "buddyId=,buddyName=,codebuddy.session_id=%s,"
                 "codebuddy.conversation_request_id=%s" % (conv, conv_req_id)

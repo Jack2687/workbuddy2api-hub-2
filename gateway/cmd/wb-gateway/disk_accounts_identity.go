@@ -62,6 +62,28 @@ func identityArch() string {
 	}
 }
 
+func clientPlatform() string {
+	if v := strings.TrimSpace(os.Getenv("WB_IDENTITY_OS")); v != "" {
+		low := strings.ToLower(v)
+		switch low {
+		case "macos", "darwin":
+			return "macos"
+		case "windows", "win32":
+			return "windows"
+		default:
+			return low
+		}
+	}
+	switch runtime.GOOS {
+	case "darwin":
+		return "macos"
+	case "windows":
+		return "windows"
+	default:
+		return runtime.GOOS
+	}
+}
+
 func identityVersion(opts *diskAccountOptions, key, fallback string) string {
 	if opts != nil && opts.IdentityVersions != nil {
 		if v := strings.TrimSpace(opts.IdentityVersions[key]); v != "" {
@@ -163,17 +185,22 @@ func diskIdentity(doc diskCredential, info diskAccountDetails, opts *diskAccount
 	}
 	switch info.Product {
 	case "", "workbuddy":
-		ver, name, cli := "5.12.5", "workbuddy-ai", "2.181.0"
+		ver := identityVersion(opts, "desktop_intl", "5.13.4")
+		name := "workbuddy-ai"
+		cli := identityVersion(opts, "desktop_cli", "2.185.0")
 		if realm == "cn" {
-			ver, name, cli = "5.13.1", "WorkBuddy", "2.185.0"
+			ver = identityVersion(opts, "desktop_cn", "5.13.2")
+			name = "WorkBuddy"
+			cli = identityVersion(opts, "desktop_cli", "2.185.0")
 		}
 		h["X-IDE-Name"], h["X-IDE-Type"], h["X-IDE-Version"] = "WorkBuddy", "WorkBuddy", ver
-		h["X-Client-Platform"], h["X-Client-Product"], h["X-Client-Version"] = runtime.GOOS, name, ver
+		h["X-Client-Platform"], h["X-Client-Product"], h["X-Client-Version"] = clientPlatform(), name, ver
 		h["User-Agent"] = "WorkBuddy/" + ver + " " + name + "/" + ver + " CLI/" + cli
 		h["X-Private-Data"] = "true"
 		if opts.Compat {
 			profile = "desktop_compat"
 			h["X-Agent-Runtime"] = "local-agent"
+			h["X-Agent-Core"] = "agent-cli"
 			h["baggage"] = "buddyId=,buddyName=,codebuddy.session_id=" + conv + ",codebuddy.conversation_request_id=" + turn
 		}
 	case "cli":

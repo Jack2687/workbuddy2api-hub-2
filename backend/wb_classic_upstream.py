@@ -493,14 +493,19 @@ def _open_upstream(payload, session_key, realm, prebuilt_body, allow_product_swi
                 purpose="chat", session_key=session_key,
                 turn_request_id=turn_request_id, model=model,
                 conversation_id=conv_id)
-            if (account.product == wb_identity.PRODUCT_DESKTOP
-                    and wb_identity.desktop_chat_compat_enabled(getattr(account, "accounts_dir", None))):
+            desktop_compat = (
+                account.product == wb_identity.PRODUCT_DESKTOP
+                and wb_identity.desktop_chat_compat_enabled(getattr(account, "accounts_dir", None))
+            )
+            if desktop_compat:
                 attempt_body = wb_identity.inject_conversation_fields(
                     attempt_body, req_headers.get("X-Conversation-Request-ID"))
+                if "cache_retention" not in attempt_body:
+                    attempt_body = dict(attempt_body)
+                    attempt_body["cache_retention"] = wb_identity.CLI_CACHE_RETENTION
             attempt_data = app.encode_upstream_body(attempt_body)
-            if cli_identity or vscode_identity:
+            if cli_identity or vscode_identity or desktop_compat:
                 attempt_data = wb_identity.gzip_body(attempt_data)
-            if cli_identity or vscode_identity:
                 req_headers["Content-Encoding"] = wb_identity.REQUEST_CONTENT_ENCODING
             req = urllib.request.Request(chat_url, data=attempt_data, method="POST",
                                          headers=req_headers)
@@ -570,7 +575,7 @@ def _open_upstream(payload, session_key, realm, prebuilt_body, allow_product_swi
                     if app.dump_11_128_mode():
                         exc.wb_outbound_body = attempt_data
                         exc.wb_outbound_encoding = (
-                            "gzip" if (cli_identity or vscode_identity) else "identity")
+                            "gzip" if (cli_identity or vscode_identity or desktop_compat) else "identity")
                         exc.wb_outbound_headers = dict(req_headers)
                         exc.wb_outbound_url = chat_url
                         exc.wb_outbound_product = getattr(account, "product", "")

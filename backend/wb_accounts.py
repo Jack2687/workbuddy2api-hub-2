@@ -2922,6 +2922,11 @@ class Account(object):
         }
         if self.enterprise_id:
             headers["X-Enterprise-Id"] = self.enterprise_id
+        headers.update(wb_identity.desktop_client_headers(self.realm))
+        headers.update(wb_identity.trace_headers(with_parent=False))
+        device_token = self._device_token()
+        if device_token:
+            headers["X-Device-Token"] = device_token
         try:
             payload = http_json(url, data=b"{}", method="POST", headers=headers, timeout=30,
                                 proxy=self.proxy)
