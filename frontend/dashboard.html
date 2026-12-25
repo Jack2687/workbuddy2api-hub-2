@@ -33321,7 +33321,7 @@ async function saveSingleKey(index, btn){
 
   if(btn) btn.disabled = true;
   try {
-    if(!await saveApiKeys()) return;
+    if(!await saveApiKeys(btn, row.id ? [row] : API_KEY_ROWS.filter(r => !r.id))) return;
     toast('API Key [' + row.name + '] 已保存', 'ok');
   } catch(e){
     toast('保存失败: ' + e.message, 'bad');
@@ -33333,7 +33333,7 @@ async function toggleKeyRow(index){
   if(!row) return;
   row.enabled = !row.enabled;
   try {
-    if(!await saveApiKeys()){
+    if(!await saveApiKeys(null, row.id ? [row] : API_KEY_ROWS.filter(r => !r.id))){
       // The save was rejected; put the switch back so the row does not lie.
       row.enabled = !row.enabled;
       renderKeyRows();
@@ -33475,8 +33475,18 @@ async function writeClipboard(text){
    `deleted_api_key_ids` and leaves every other stored key alone. That is what
    keeps a stale or incomplete list from wiping keys the user never removed,
    which is how "adding a new key" used to lose the old ones. */
-async function saveApiKeys(btn){
-  const payload = API_KEY_ROWS
+async function saveApiKeys(btn, onlyRows){
+  // 单行开关/单行编辑只提交目标行（后端 upsert 保留未提交的存量行），
+  // 避免旧标签页内存快照把其他 Key 刚改过的出口、模型白名单或启停静默回滚。
+  // 未落库的新行没有 id：只提交全部未落库新行（后端会铸造 id，reload 后不丢草稿），
+  // 绝不能回退整表提交存量行快照，否则会把他页刚禁用/改配的 Key 重新启用或改回旧值。
+  const partial = Array.isArray(onlyRows);
+  const srcRows = partial ? onlyRows : API_KEY_ROWS;
+  // 局部保存存量行时，未包含在本次提交里的其他未落库新草稿（id:''）不会被提交，
+  // 随后的 loadSettings() 会用服务端列表重建 API_KEY_ROWS——先把这些草稿快照下来，
+  // reload 后拼回去，避免「保存/开关一行就把同页其它新草稿抹掉」的回退。
+  const unsentDrafts = partial ? API_KEY_ROWS.filter(r => !r.id && srcRows.indexOf(r) === -1) : [];
+  const payload = srcRows
     .filter(row => !row.id || DELETED_KEY_IDS.indexOf(row.id) === -1)
     .map(row => ({
       id: row.id || '',
@@ -33491,7 +33501,7 @@ async function saveApiKeys(btn){
       // Blank means "keep the stored key", which the server honours per row.
       key: (row.key || '').trim(),
     }));
-  if(API_KEY_ROWS.some(row => !row.masked && !row.id && !(row.key || '').trim())){
+  if(srcRows.some(row => !row.masked && !row.id && !(row.key || '').trim())){
     toast('新增的行还没有填写 Key', 'warn');
     return false;
   }
@@ -33501,14 +33511,18 @@ async function saveApiKeys(btn){
   try {
     await postJSON('/settings/save', {
       api_keys: payload,
-      deleted_api_key_ids: DELETED_KEY_IDS.slice(),
+      deleted_api_key_ids: partial ? [] : DELETED_KEY_IDS.slice(),
     });
-    DELETED_KEY_IDS = [];
+    if(!partial) DELETED_KEY_IDS = [];
     toast('已保存 ' + payload.length + ' 个 Key', 'ok');
     // Reload before returning: the next edit must start from the ids the
     // server just minted, or a quick second save would resubmit the rows with
     // empty ids and duplicate them.
     await loadSettings();
+    if(unsentDrafts.length){
+      API_KEY_ROWS = API_KEY_ROWS.concat(unsentDrafts);
+      if(typeof renderKeyRows === 'function') renderKeyRows();
+    }
     return true;
   } catch(e) {
     toast('保存失败: ' + e.message, 'bad');
