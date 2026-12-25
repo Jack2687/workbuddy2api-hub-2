@@ -2609,16 +2609,25 @@ def validate_upstream_patch(raw):
             if not isinstance(value, dict):
                 raise ValueError("%s must be an object" % key)
             cleaned = {}
+            seen_lower = set()
             for name, seconds in value.items():
                 if not isinstance(name, str) or not name.strip():
                     raise ValueError("%s keys must be non-empty strings" % key)
+                norm = name.strip()
+                low = norm.lower()
+                # Go unambiguousJSON 对整个 settings.json 的任意层级键按小写查重；
+                # 大小写变体重复键会让 Go 判 settings 歧义并 Store(nil) 触发全站 503。
+                if low in seen_lower:
+                    raise ValueError("%s keys must be unique ignoring case: %r"
+                                     % (key, norm))
+                seen_lower.add(low)
                 if isinstance(seconds, bool) or not isinstance(seconds, int):
                     raise ValueError("%s[%r] must be a whole number of seconds"
                                      % (key, name))
                 if not 1 <= seconds <= 86400:
                     raise ValueError("%s[%r] must be between 1 and 86400"
                                      % (key, name))
-                cleaned[name.strip()] = seconds
+                cleaned[norm] = seconds
             out[key] = cleaned
         elif key in ("device_token", "device_token_file"):
             if not isinstance(value, str):

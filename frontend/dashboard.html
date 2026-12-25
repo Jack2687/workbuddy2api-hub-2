@@ -19612,7 +19612,8 @@ async function saveRaccoonSettings(btn){
   if(btn) btn.disabled = true;
   try{
     const r = await postJSON("/settings/save", {raccoon: payload});
-    if(r && r.warning) toast(r.warning, "warn");
+    if(r && r.policy_pending === true) toast("小浣熊设置已保存，但 Go 推理策略重载未完成，请检查配置项", "warn");
+    else if(r && r.warning) toast(r.warning, "warn");
     else toast("小浣熊设置已保存", "ok");
     if(r && r.raccoon) renderRaccoonSettings(r.raccoon);
     await refreshActiveRealm();
@@ -30802,8 +30803,9 @@ async function saveGlobalPrompt(btn){
   const text = (textEl && textEl.value) || '';
   if(btn) btn.disabled = true;
   try {
-    await postJSON('/settings/save', {prompt: {mode: mode, text: text}});
-    toast(mode === 'passthrough' ? '已保存：全局提示词透传'
+    const r = await postJSON('/settings/save', {prompt: {mode: mode, text: text}});
+    if(r && r.policy_pending === true) toast('已保存，等待 Go 同步', 'warn');
+    else toast(mode === 'passthrough' ? '已保存：全局提示词透传'
         : ('已保存：全局提示词' + (mode === 'append' ? '追加到 system' : '替换 system')), 'ok');
     loadSettings();
   } catch(e) {
@@ -31224,8 +31226,9 @@ async function saveModelFallback(btn){
   }
   if(btn) btn.disabled = true;
   try {
-    await postJSON('/settings/save', {model_fallback: {enabled, auto_chain, chains}});
-    toast(enabled ? '已保存并启用模型 6004 降级链' : '已保存模型降级链配置（当前未启用）', 'ok');
+    const r = await postJSON('/settings/save', {model_fallback: {enabled, auto_chain, chains}});
+    if(r && r.policy_pending === true) toast('已保存，等待 Go 同步', 'warn');
+    else toast(enabled ? '已保存并启用模型 6004 降级链' : '已保存模型降级链配置（当前未启用）', 'ok');
     loadSettings();
   } catch(e) {
     toast('保存失败: ' + e.message, 'bad');
@@ -31517,13 +31520,14 @@ async function saveBodyTimeout(btn){
   }
   if(btn) btn.disabled = true;
   try{
-    await postJSON('/settings/save', {upstream: {
+    const r = await postJSON('/settings/save', {upstream: {
       body_timeout_seconds: globalValue,
       body_timeout_by_effort: byEffort,
       body_timeout_by_model: byModel,
       body_timeout_by_model_effort: byCross,
     }});
-    toast('已保存：上游正文响应超时 ' + globalValue + ' 秒', 'ok');
+    if(r && r.policy_pending === true) toast('已保存，但 Go 推理策略重载未完成，请检查超时配置', 'warn');
+    else toast('已保存：上游正文响应超时 ' + globalValue + ' 秒', 'ok');
     loadSettings();
   }catch(e){
     toast('保存失败: ' + e.message, 'bad');

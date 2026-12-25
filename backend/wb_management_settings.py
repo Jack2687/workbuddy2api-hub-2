@@ -1085,9 +1085,9 @@ def _upstreams_and_media(app, handler, payload, reply):
                                "invalid_request_error")
         try:
             patch = wb_settings.validate_upstream_patch(raw)
+            wb_settings.set_upstream_config(app.ACCOUNTS_DIR, patch)
         except ValueError as exc:
             return handler._error(400, str(exc), "invalid_request_error")
-        wb_settings.set_upstream_config(app.ACCOUNTS_DIR, patch)
         reply["upstream"] = app._panel_upstream_config(app.ACCOUNTS_DIR)
         reply["device_token_status"] = app._panel_device_token_status(app.ACCOUNTS_DIR)
     if "desktop_chat_compat" in payload:
