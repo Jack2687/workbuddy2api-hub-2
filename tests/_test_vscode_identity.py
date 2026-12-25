@@ -370,8 +370,8 @@ check("desktop does not get X-Model-ID / X-Product-Version / X-Request-Trace-Id"
       "X-Model-ID" not in d and "X-Product-Version" not in d
       and "X-Request-Trace-Id" not in d)
 c = wb_identity.build_identity_headers("cli", "intl", "u1", "tok", model="ignored")
-check("CLI UA stays CLI/2.191.3 CodeBuddy/2.191.3",
-      c.get("User-Agent") == "CLI/2.191.3 CodeBuddy/2.191.3", c.get("User-Agent"))
+check("CLI UA stays CLI/2.191.9 CodeBuddy/2.191.9",
+      c.get("User-Agent") == "CLI/2.191.9 CodeBuddy/2.191.9", c.get("User-Agent"))
 check("CLI keeps Request-ID = Message-ID",
       c.get("X-Request-ID") == c.get("X-Conversation-Message-ID"))
 check("CLI does not get X-Model-ID / X-Request-Trace-Id",

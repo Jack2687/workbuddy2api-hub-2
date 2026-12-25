@@ -30,6 +30,59 @@ func diskRealmHint(raw string) string {
 	return ""
 }
 
+func identityOS() string {
+	if v := strings.TrimSpace(os.Getenv("WB_IDENTITY_OS")); v != "" {
+		return v
+	}
+	switch runtime.GOOS {
+	case "windows":
+		return "Windows"
+	case "darwin":
+		return "MacOS"
+	case "linux":
+		return "Linux"
+	default:
+		return "Linux"
+	}
+}
+
+func identityArch() string {
+	if v := strings.TrimSpace(os.Getenv("WB_IDENTITY_ARCH")); v != "" {
+		return v
+	}
+	switch runtime.GOARCH {
+	case "amd64":
+		return "x64"
+	case "arm64":
+		return "arm64"
+	case "386":
+		return "ia32"
+	default:
+		return "x64"
+	}
+}
+
+func identityVersion(opts *diskAccountOptions, key, fallback string) string {
+	if opts != nil && opts.IdentityVersions != nil {
+		if v := strings.TrimSpace(opts.IdentityVersions[key]); v != "" {
+			return v
+		}
+	}
+	return fallback
+}
+
+func identityNodeVersion(opts *diskAccountOptions) string {
+	if opts != nil && opts.IdentityVersions != nil {
+		if v := strings.TrimSpace(opts.IdentityVersions["node"]); v != "" {
+			return v
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("WB_IDENTITY_NODE_VERSION")); v != "" {
+		return v
+	}
+	return "v22.21.1"
+}
+
 func diskIdentity(doc diskCredential, info diskAccountDetails, opts *diskAccountOptions) (realm, base string, h map[string]string, profile string, ok bool) {
 	realm = doc.Realm
 	token := doc.AccessToken
@@ -125,8 +178,9 @@ func diskIdentity(doc diskCredential, info diskAccountDetails, opts *diskAccount
 		}
 	case "cli":
 		profile = "cli"
-		h["X-IDE-Name"], h["X-IDE-Type"], h["X-IDE-Version"] = "CLI", "CLI", "2.191.3"
-		h["User-Agent"] = "CLI/2.191.3 CodeBuddy/2.191.3"
+		cliVer := identityVersion(opts, "cli", "2.191.9")
+		h["X-IDE-Name"], h["X-IDE-Type"], h["X-IDE-Version"] = "CLI", "CLI", cliVer
+		h["User-Agent"] = "CLI/" + cliVer + " CodeBuddy/" + cliVer
 		h["X-Agent-Runtime"] = "other"
 		h["X-Agent-Core"] = "agent-cli"
 		h["X-Private-Data"] = "false"
@@ -151,8 +205,11 @@ func diskIdentity(doc diskCredential, info diskAccountDetails, opts *diskAccount
 	}
 	if profile == "cli" || profile == "desktop_compat" {
 		h["x-stainless-lang"] = "js"
-		h["x-stainless-package-version"] = "7.2.0"
+		h["x-stainless-package-version"] = identityVersion(opts, "sdk", "7.39.0")
+		h["x-stainless-os"] = identityOS()
+		h["x-stainless-arch"] = identityArch()
 		h["x-stainless-runtime"] = "node"
+		h["x-stainless-runtime-version"] = identityNodeVersion(opts)
 		h["x-stainless-retry-count"] = "0"
 		if profile == "cli" {
 			h["x-stainless-timeout"] = "1200"
