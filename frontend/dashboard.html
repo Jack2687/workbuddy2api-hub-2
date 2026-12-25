@@ -16996,9 +16996,9 @@ function updateUI(){
   const elRacKey = document.getElementById("tabRaccoonKeyBadge");
   if(elRacKey) elRacKey.textContent = racKeys + ' 个';
 
-  // 左侧卡片账号数与积分统计：大数字是「总剩余」（含停用账号），副行的
-  // 「可用」只算 isAcctActive（启用且未触发保留/限额护栏）的账号——与旁边
-  // 的 N/M 账号计数同一个口径，两个数字才有可比性。
+  // 左侧卡片账号数与积分统计：总积分含全部账号（含停用）；「可用积分」用
+  // isAcctCreditUsable（排除护栏/死号/封禁/吊销/余额保护，但不因几十秒瞬时冷却扣掉积分），
+  // N/M 账号数用 isAcctUsable（与右侧「账号概况·可用」精确一致，均为启用且健康未余额保护）。
   const allAccts = window.ACCOUNTS || [];
   const intlAccts = allAccts.filter(a => a.realm === 'intl' || !a.realm);
   const cnAccts = allAccts.filter(a => a.realm === 'cn');
@@ -17007,41 +17007,39 @@ function updateUI(){
   intlAccts.forEach(a => {
     if(a.credits && a.credits.remain != null){
       intlCred += a.credits.remain; hasIntlCred = true;
-      if(isAcctActive(a)){ intlAvailCred += a.credits.remain; hasIntlAvail = true; }
+      if(isAcctCreditUsable(a)){ intlAvailCred += a.credits.remain; hasIntlAvail = true; }
     }
   });
   let cnCred = 0, hasCnCred = false, cnAvailCred = 0, hasCnAvail = false;
   cnAccts.forEach(a => {
     if(a.credits && a.credits.remain != null){
       cnCred += a.credits.remain; hasCnCred = true;
-      if(isAcctActive(a)){ cnAvailCred += a.credits.remain; hasCnAvail = true; }
+      if(isAcctCreditUsable(a)){ cnAvailCred += a.credits.remain; hasCnAvail = true; }
     }
   });
 
-  const intlActive = intlAccts.filter(isAcctActive).length;
-  const cnActive = cnAccts.filter(isAcctActive).length;
+  const intlActive = intlAccts.filter(isAcctUsable).length;
+  const cnActive = cnAccts.filter(isAcctUsable).length;
 
-  // 「7 天内到期」副行：把每个账号积分包里**会真正作废**的那部分加总，挂在
-  // 「可用积分」下面一行。账号范围与「可用积分」同口径（isAcctActive），
-  // 否则副行会大于主行。
+  // 「7 天内到期」副行：与「可用积分」同一范围（isAcctCreditUsable），既不算死号用不掉的
+  // 临期包，也不因账号几十秒冷却临时漏报真正临期的积分。
   const elIntlExp7 = document.getElementById("tabIntlExpiring7");
   if(elIntlExp7){
-    const v = creditExpiringWithinDays(intlAccts.filter(isAcctActive), 7);
+    const v = creditExpiringWithinDays(intlAccts.filter(isAcctCreditUsable), 7);
     const num = elIntlExp7.querySelector(".credit-exp7-num");
     if(num) num.textContent = (v == null) ? "—" : fmtCredits(v);
     elIntlExp7.dataset.empty = (v == null) ? "1" : "0";
   }
   const elCnExp7 = document.getElementById("tabCnExpiring7");
   if(elCnExp7){
-    const v = creditExpiringWithinDays(cnAccts.filter(isAcctActive), 7);
+    const v = creditExpiringWithinDays(cnAccts.filter(isAcctCreditUsable), 7);
     const num = elCnExp7.querySelector(".credit-exp7-num");
     if(num) num.textContent = (v == null) ? "—" : fmtCredits(v);
     elCnExp7.dataset.empty = (v == null) ? "1" : "0";
   }
 
-  // 区域卡片：大字 = 可用积分（只算 isAcctActive——启用且未触发保留/限额
-  // 护栏的账号，与旁边的 N/M 账号计数同一口径）；小字 = 总积分（全部账号
-  // 含停用）。数字各挂各的节点，样式（大字/小字）由 HTML 决定。
+  // 区域卡片：大字 = 可用积分（isAcctCreditUsable），小字 = 总积分（全部账号含停用）；
+  // 底部账号 N/M 的 N 为健康可用账号数（isAcctUsable）。
   // Available share of known total credits, not a remaining quota percentage.
   function setCreditShare(id, pctId, available, total){
     const fill = document.getElementById(id);
@@ -23022,8 +23020,18 @@ function accountRow(a){
   const isTokenBad = revoked || !!(a.tokenExpired || a.expiresIn === 'expired');
   const guardBadge = creditGuardBadge(a);
   const held = Number(a.creditHeld);
-  const callState = a.enabled
+  const credUsable = isAcctCredentialed(a);
+  const credTip = a.accountBanned
+    ? '上游已封禁该账号，重新登录不会恢复；请官方申诉解封后在面板手动启用'
+    : (hasConfirmedRevocation(a)
+      ? '登录会话已被上游吊销，已暂停 API 派发；请重新登录授权后恢复'
+      : ((a.authFailed401 || a.refreshRevoked || (!a.apiKey && !a.hasRefreshToken))
+        ? '登录凭证已失效或续期被拒，已暂停 API 派发；请重新登录授权后恢复'
+        : 'access token 已过期，后台正在自动续期或重试；Refresh Token 正常时会自动恢复，无需重新登录'));
+  const callState = (a.enabled && credUsable)
     ? '<span class="badge ok">可用</span>'
+    : (a.enabled && !credUsable)
+    ? '<span class="badge warn" style="cursor:help;white-space:nowrap" data-tip="' + esc(credTip) + '">不可用</span>'
     : '<span class="badge off"' + (a.tasksEnabled ? ' data-tip="不接 API 流量，但仍参与签到 / 任务"' : '') + '>停用</span>';
   // 先读取原始报错详情，供「状态」列徽章悬停提示复用（revoked 除外）。
   const errFull = a.lastErrorDetail || a.lastError || '';
@@ -23322,7 +23330,7 @@ function accountRow(a){
           : '')
     +   '</div>'
     + '</td>'
-    + '<td style="text-align:center" data-label="调用" data-sort="' + (a.enabled ? 1 : 0) + '">' + callState + '</td>'
+    + '<td style="text-align:center" data-label="调用" data-sort="' + ((a.enabled && credUsable) ? 1 : 0) + '">' + callState + '</td>'
     + '<td style="text-align:center" data-label="状态">' + state + '</td>'
     + '<td style="text-align:center;white-space:nowrap" data-label="恢复时间"' + (recoverEpoch ? ' data-sort="' + recoverEpoch + '"' : '') + '>' + recoverCellHtml + '</td>'
     + '<td style="text-align:center;white-space:nowrap" data-label="任务">' + taskChip + '</td>'
@@ -23466,10 +23474,26 @@ function isAcctActive(a){
     && a.creditGuardState !== 'blocked' && a.creditGuardState !== 'stale';
 }
 
+// 凭证本身是否仍可用于派发：未封禁、未确认吊销、access token 未过期/未标失效。
+function isAcctCredentialed(a){
+  return !!a && !a.accountBanned && !hasConfirmedRevocation(a) && !(a.tokenExpired || a.expiresIn === 'expired');
+}
+
 // 纯展示筛选：账号池、禁用汇总和批量操作的输入仍使用 accountsInView()。
 function accountIsHealthy(a){
-  return !!isAcctActive(a) && !a.accountBanned && !hasConfirmedRevocation(a) && !(a.tokenExpired || a.expiresIn === 'expired')
+  return !!isAcctActive(a) && isAcctCredentialed(a)
     && !a.inCooldown && !a.breakerFor && !a.degradeFor;
+}
+
+// 卡片 N/M 与列表「可用」的账号数口径：与右侧「账号概况·可用」（status(a)===0）完全一致。
+function isAcctUsable(a){
+  return !!(a && accountIsHealthy(a) && !a.balanceProtected);
+}
+
+// 卡片「可用积分」与「7 天临期包」金额口径：排除护栏、死号/封禁/吊销与余额保护，
+// 但保留短暂冷却（inCooldown/breakerFor/degradeFor）中的账号积分，避免金额随瞬时 429 大幅跳动。
+function isAcctCreditUsable(a){
+  return !!(a && isAcctActive(a) && isAcctCredentialed(a) && !a.balanceProtected);
 }
 const ACCT_GROUP_NONE = '__wb_ungrouped__';
 const ACCT_GROUP_EXCLUDE_PREFIX = '__wb_exclude__:';
@@ -24217,6 +24241,11 @@ function renderAccounts(){
   }
   if(ACCT_PAGE_FILTER !== filterKey){ ACCT_PAGE_FILTER = filterKey; ACCT_PAGE = 1; }
   const unfilteredCount = list.length;
+  // 标题的「启用 X/Y · 可用 Z」始终对当前区域（应用筛选前）统计，避免选中
+  // 「需关注」筛选后显示成「启用 8/8」让人误以为全部健康；筛选命中数由
+  // accountFilterCount 单独展示「显示 N / M 个账号」。
+  const scopeEnabled = list.filter(a => a.enabled).length;
+  const scopeUsable = list.filter(isAcctUsable).length;
   list = list.filter(accountMatchesFilters);
   const filterCount = document.getElementById('accountFilterCount');
   if(filterCount) filterCount.textContent = '显示 ' + list.length + ' / ' + unfilteredCount + ' 个账号';
@@ -24232,7 +24261,6 @@ function renderAccounts(){
       return x[1] - y[1];
     })
     .map(pair => pair[0]);
-  const usable = list.filter(a => a.enabled).length;
   const viewName = currentView === 'cn' ? '国内版' : '国际版';
   const pageSizeSel = document.getElementById('accountPageSize');
   if(pageSizeSel) pageSizeSel.value = String(ACCT_PAGE_SIZE);
@@ -24272,7 +24300,7 @@ function renderAccounts(){
   const prevHeight = (!resetScroll && box.offsetHeight) ? box.offsetHeight : 0;
   if(prevHeight > 0 && box.style) box.style.minHeight = prevHeight + 'px';
   document.getElementById('acctCount').textContent =
-    list.length ? (viewName + ' · 启用 ' + usable + '/' + list.length) : '';
+    unfilteredCount ? (viewName + ' · 启用 ' + scopeEnabled + '/' + unfilteredCount + ' · 可用 ' + scopeUsable) : '';
   ACCT_FIXED_KINDS = null;
   if(!list.length){
     if(box.style) box.style.minHeight = '';
