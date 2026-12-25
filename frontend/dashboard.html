@@ -22467,7 +22467,11 @@ function renderPythonWorkers(pool){
 async function postJSON(url, body, opts){
   if(GATEWAY_DOWN) throw new Error('服务已关闭');
   const sentToken = PANEL_TOKEN;
-  const r = await fetch(url, {method:'POST', headers: authHeaders({'Content-Type':'application/json'}),
+  const hdrs = authHeaders({'Content-Type':'application/json'});
+  // 去水印等面板会话接口用 omitApiKey：避免 authHeaders 自动带上 localStorage 里过期/无效的
+  // 旧 API_KEY 干扰鉴权（Go 在 deepSecret 非空时不委托 Python，反而走 serveAux 401 误退登）。
+  if(opts && opts.omitApiKey) delete hdrs['Authorization'];
+  const r = await fetch(url, {method:'POST', headers: hdrs,
                               body: JSON.stringify(body || {})});
   const t = await r.text();
   let parsed = {};
@@ -22475,6 +22479,9 @@ async function postJSON(url, body, opts){
   const errMsg = (parsed && parsed.error && parsed.error.message) || '';
   if(opts && opts.keepSessionOn401 && r.status === 401 && errMsg && errMsg !== 'panel password required'){
     throw new Error(errMsg);
+  }
+  if(opts && opts.keepSessionOn403 && r.status === 403 && errMsg !== 'same_origin_required'){
+    throw new Error(errMsg || '请求被拒绝 (HTTP 403)');
   }
   if(r.status === 401 || (r.status === 403 && errMsg !== 'same_origin_required')){
     if(sentToken === PANEL_TOKEN) panelSessionLost();
@@ -28356,7 +28363,7 @@ async function runWatermarkStrip(btn){
     if(Number.isFinite(minBlank) && minBlank > 0) payload.min_blank_px = minBlank;
     const keep = Number((document.getElementById('wmKeepBlank') || {}).value);
     if(Number.isFinite(keep) && keep > 0) payload.keep_blank = keep;
-    const res = await postJSON('/v1/images/strip-watermark', payload);
+    const res = await postJSON('/v1/images/strip-watermark', payload, {omitApiKey: true, keepSessionOn403: true});
     renderWatermarkResult(res, dataUrl);
     toast('裁掉 ' + (res.blank_px || 0) + ' px 留白');
   }catch(e){
