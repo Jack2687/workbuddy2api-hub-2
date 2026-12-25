@@ -75,10 +75,53 @@ class RaccoonNativeTests(unittest.TestCase):
         self.assertEqual(saved["soft_cooldown_seconds"], 0.0)
         self.assertEqual(saved["soft_cooldown_max_seconds"], 900.0)
         self.assertTrue(R.configured(self.accounts_dir))
-
         masked = R.masked_config(self.accounts_dir)
         self.assertTrue(masked["configured"])
         self.assertNotIn("accounts_dir", masked)
+
+    def test_client_version_non_ascii_rejected_without_persisting(self):
+        import os as _os
+        # Non-ASCII version (e.g. fullwidth dot from IME) must raise before writing settings.json.
+        with self.assertRaises(ValueError):
+            R.save_config(self.accounts_dir, {"enabled": True, "client_version": "1．3．2"})
+        raw_path = _os.path.join(self.accounts_dir, "settings.json")
+        raw = ""
+        if _os.path.exists(raw_path):
+            with open(raw_path, encoding="utf-8") as fh:
+                raw = fh.read()
+        self.assertNotIn("1．3．2", raw)
+        # Valid ASCII version still saves normally (with v prefix normalization).
+        saved = R.save_config(self.accounts_dir, {"client_version": "1.3.2"})
+        self.assertEqual(saved["client_version"], "v1.3.2")
+        R.save_config(self.accounts_dir, {"client_version": "v1.3.2"})
+        self.assertEqual(R.load_config(self.accounts_dir)["client_version"], "v1.3.2")
+
+    def test_client_version_disable_bypasses_stale_bad_version(self):
+        import json
+        import os as _os
+        R.save_config(self.accounts_dir, {"enabled": True, "client_version": "v1.3.2"})
+        raw_path = _os.path.join(self.accounts_dir, "settings.json")
+        with open(raw_path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        data["raccoon"]["client_version"] = "v1．3．2"
+        with open(raw_path, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False)
+        # Still enabled with bad version -> 400 refusal, Go policy protected.
+        with self.assertRaises(ValueError):
+            R.save_config(self.accounts_dir, {"client_version": "v1．3．2"})
+        # Partial disable patch inheriting stored bad version -> allowed self-rescue.
+        saved = R.save_config(self.accounts_dir, {"enabled": False})
+        self.assertFalse(saved["enabled"])
+        self.assertFalse(R.load_config(self.accounts_dir)["enabled"])
+        # Full panel payload disable carrying stale non-ASCII input -> also allowed.
+        R.save_config(self.accounts_dir, {"enabled": True, "client_version": "v1.3.2"})
+        with open(raw_path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        data["raccoon"]["client_version"] = "v1．3．2"
+        with open(raw_path, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False)
+        saved2 = R.save_config(self.accounts_dir, {"enabled": False, "client_version": "v1．3．2"})
+        self.assertFalse(saved2["enabled"])
 
     def test_02_import_formats_iam_and_dirty_rt_cleanup(self):
         cfg = R.save_config(self.accounts_dir, {"enabled": True, "credits_auto_claim": False})
