@@ -4800,6 +4800,15 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
       'Click to edit the models disabled for this account (comma separated; empty = no restriction)',
     // 禁用总览的「开始时间」列：模型级限流两类都有真实起始时刻（6004 撞线 /
     // 临时 429 限流），列头用中性措辞，两类性质由「原因」列区分。
+    'Token 主动保活:': 'Active token keep-alive:',
+    '自动保活': 'Auto keep-alive',
+    '到期提前(小时)': 'Renew before expiry (hours)',
+    '滚动轮换(小时)': 'Rolling rotation interval (hours)',
+    '保存保活': 'Save keep-alive',
+    '保活设置已保存并生效': 'Keep-alive settings saved and applied',
+    '保存保活设置失败:': 'Failed to save keep-alive settings:',
+    '到期提前量必须在 1~336 小时之间': 'Renew-before-expiry must be between 1 and 336 hours',
+    '滚动轮换间隔必须在 1~168 小时之间': 'Rolling interval must be between 1 and 168 hours',
     '开始时间': 'Started',
     '该账号属于': 'This account belongs to the',
     '说明': 'Description',
@@ -12940,6 +12949,16 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         <button class="sec mini" id="btnTriggerSched" onclick="triggerSchedulerNow(this)">立即巡检保活</button>
         <button class="sec mini" id="btnToggleSched" onclick="toggleScheduler(this)">暂停调度</button>
       </div>
+    </div>
+    <div id="tokenKeepaliveBar" style="display:none;padding:10px 20px;font-size:12px">
+      <div class="tw-inline-actions" style="flex-wrap:wrap;gap:10px">
+        <span>Token 主动保活: <b id="tkStatusText">-</b></span>
+        <label class="tw-meta" style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" id="tkEnabled" onchange="markTokenKeepaliveDirty()"> 自动保活</label>
+        <label class="tw-meta" style="display:inline-flex;align-items:center;gap:4px">到期提前(小时) <input type="number" id="tkLeadHours" min="1" max="336" step="1" class="tw-control-compact" style="width:64px" oninput="markTokenKeepaliveDirty()"></label>
+        <label class="tw-meta" style="display:inline-flex;align-items:center;gap:4px">滚动轮换(小时) <input type="number" id="tkIdleHours" min="1" max="168" step="1" class="tw-control-compact" style="width:64px" oninput="markTokenKeepaliveDirty()"></label>
+        <button class="sec mini" id="btnSaveTokenKeepalive" onclick="saveTokenKeepalive(this)">保存保活</button>
+      </div>
+      <div class="tw-meta" id="tkRuntimeText" style="margin-top:6px"></div>
     </div>
   </div>
   <!-- CodeArts 视图的统计条：WorkBuddy 的积分/调度口径不适用，单独一块。 -->
@@ -21454,6 +21473,90 @@ async function triggerNightTask(btn, uidOverride){
   }
 }
 
+window.__tkDirty = false;
+function markTokenKeepaliveDirty(){
+  window.__tkDirty = true;
+}
+function fmtKeepaliveTs(sec){
+  const n = Number(sec) || 0;
+  if(n <= 0) return '-';
+  const d = new Date(n * 1000);
+  const pad = (x) => (x < 10 ? '0' + x : '' + x);
+  return pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+}
+function renderTokenKeepalive(s){
+  const tkBar = document.getElementById('tokenKeepaliveBar');
+  if(!tkBar) return;
+  const schedBar = document.getElementById('schedulerBar');
+  if(schedBar && schedBar.parentNode && schedBar.nextSibling !== tkBar){
+    schedBar.parentNode.insertBefore(tkBar, schedBar.nextSibling);
+  }
+  const tk = (s && s.token_keepalive && typeof s.token_keepalive === 'object') ? s.token_keepalive : null;
+  const show = !!(tk && tk.managed && (!schedBar || schedBar.style.display !== 'none'));
+  tkBar.style.display = show ? 'block' : 'none';
+  if(!show) return;
+  if(!window.__tkDirty){
+    const cb = document.getElementById('tkEnabled');
+    const lead = document.getElementById('tkLeadHours');
+    const idle = document.getElementById('tkIdleHours');
+    if(cb) cb.checked = !!tk.enabled;
+    if(lead) lead.value = String(tk.lead_hours);
+    if(idle) idle.value = String(tk.idle_hours);
+  }
+  const rt = tk.runtime || {};
+  const st = document.getElementById('tkStatusText');
+  const rtText = document.getElementById('tkRuntimeText');
+  if(st){
+    st.textContent = !tk.enabled ? '已关闭'
+      : (rt.ok === false ? '网关状态暂不可用' : (rt.running ? '运行中' : '已启用（循环启动中）'));
+  }
+  if(rtText){
+    rtText.title = '主动保活按提前量与滚动周期轮换有效会话，网络或代理临时失败只会退避重试、不误标掉线；只有上游确认吊销会话（refresh token revoked）才标记需重登，此类账号无法靠刷新恢复，需重新扫码授权。';
+    if(rt.ok === false){
+      rtText.textContent = (rt.error || '网关保活状态暂不可用') + ' · 规则：剩余寿命 < ' + tk.lead_hours + 'h 或签发满 ' + tk.idle_hours + 'h 自动轮换';
+    }else{
+      let line = '规则：剩余寿命 < ' + (rt.lead_hours != null ? rt.lead_hours : tk.lead_hours)
+        + 'h 或签发满 ' + (rt.idle_hours != null ? rt.idle_hours : tk.idle_hours) + 'h 自动轮换（间隔 ≥ '
+        + (rt.spacing_seconds != null ? rt.spacing_seconds : (tk.spacing_seconds || 15)) + 's 错峰）'
+        + ' · 累计自动续期 ' + (rt.total_refreshed || 0) + ' 次'
+        + ' · 上次成功 ' + fmtKeepaliveTs(rt.last_success_at);
+      if(rt.next_due_in_sec > 0) line += ' · 最近到期检查约 ' + Math.ceil(rt.next_due_in_sec / 60) + ' 分钟后';
+      if(rt.last_error) line += ' · 最近延后(' + (rt.last_error_uid8 || '') + '): ' + rt.last_error;
+      rtText.textContent = line;
+    }
+  }
+}
+async function saveTokenKeepalive(btn){
+  const leadRaw = Number(document.getElementById('tkLeadHours').value);
+  const idleRaw = Number(document.getElementById('tkIdleHours').value);
+  if(!Number.isFinite(leadRaw) || leadRaw < 1 || leadRaw > 336){
+    toast('到期提前量必须在 1~336 小时之间', 'bad');
+    return;
+  }
+  if(!Number.isFinite(idleRaw) || idleRaw < 1 || idleRaw > 168){
+    toast('滚动轮换间隔必须在 1~168 小时之间', 'bad');
+    return;
+  }
+  const payload = {
+    token_keepalive: {
+      enabled: !!document.getElementById('tkEnabled').checked,
+      lead_hours: leadRaw,
+      idle_hours: idleRaw,
+    },
+  };
+  if(btn) btn.disabled = true;
+  try{
+    await postJSON('/settings', payload);
+    window.__tkDirty = false;
+    toast('保活设置已保存并生效', 'ok');
+    await loadSchedulerStatus();
+  }catch(e){
+    toast('保存保活设置失败: ' + e.message, 'bad');
+  }finally{
+    if(btn) btn.disabled = false;
+  }
+}
+
 async function loadSchedulerStatus(){
   try{
     const s = await getJSON("/scheduler");
@@ -21493,6 +21596,7 @@ async function loadSchedulerStatus(){
     }
     if(btn) btn.textContent = s.enabled ? '暂停调度' : '启用调度';
     if(btnTrig) btnTrig.textContent = '立即巡检保活';
+    renderTokenKeepalive(s);
   }catch(e){}
 }
 

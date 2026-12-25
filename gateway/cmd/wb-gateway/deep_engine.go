@@ -91,6 +91,7 @@ type deepEngine struct {
 	standalone            bool
 	legacyLimitEventsPath string
 	codeArtsCredit        *codeArtsCreditTracker
+	keepalive             atomic.Pointer[keepaliveState]
 }
 
 func openDeep(file, epoch string) (*deepEngine, error) {

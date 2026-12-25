@@ -5229,3 +5229,87 @@ def save_gateway_mode(accounts_dir, engine, routes, fallback):
         data.update(gateway_engine=engine, gateway_native_routes=list(routes),
                     gateway_fallback_python=fallback)
         save(accounts_dir, data)
+
+
+#: Managed WorkBuddy token keepalive settings, stored under a dedicated key that
+#: Go's strict policy parser ignores (keepalive.go parses it leniently).
+TOKEN_KEEPALIVE_KEY = "token_keepalive"
+TOKEN_KEEPALIVE_DEFAULTS = {
+    "enabled": True,
+    "lead_hours": 72,
+    "idle_hours": 24,
+    "spacing_seconds": 15,
+}
+TOKEN_KEEPALIVE_FIELDS = frozenset(TOKEN_KEEPALIVE_DEFAULTS)
+
+
+def _token_keepalive_hours_ok(value, min_h, max_h):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    number = float(value)
+    if not math.isfinite(number) or number < min_h or number > max_h:
+        return None
+    return int(number) if number.is_integer() else round(number, 4)
+
+
+def _token_keepalive_spacing_ok(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    number = float(value)
+    if not math.isfinite(number) or not number.is_integer() or not 3 <= number <= 300:
+        return None
+    return int(number)
+
+
+def token_keepalive(accounts_dir):
+    """Normalized token_keepalive settings with per-field fallback to defaults."""
+    raw = load(accounts_dir).get(TOKEN_KEEPALIVE_KEY)
+    if not isinstance(raw, dict):
+        raw = {}
+    out = dict(TOKEN_KEEPALIVE_DEFAULTS)
+    if isinstance(raw.get("enabled"), bool):
+        out["enabled"] = raw["enabled"]
+    lead = _token_keepalive_hours_ok(raw.get("lead_hours"), 1, 336)
+    if lead is not None:
+        out["lead_hours"] = lead
+    idle = _token_keepalive_hours_ok(raw.get("idle_hours"), 1, 168)
+    if idle is not None:
+        out["idle_hours"] = idle
+    spacing = _token_keepalive_spacing_ok(raw.get("spacing_seconds"))
+    if spacing is not None:
+        out["spacing_seconds"] = spacing
+    return out
+
+
+def set_token_keepalive(accounts_dir, value):
+    """Validate and atomically merge a token_keepalive patch; raise ValueError on bad input."""
+    if not isinstance(value, dict):
+        raise ValueError("token_keepalive 必须是 JSON 对象")
+    unknown = sorted(str(k) for k in value.keys() if k not in TOKEN_KEEPALIVE_FIELDS)
+    if unknown:
+        raise ValueError("不支持的保活设置项: %s" % ", ".join(unknown))
+    clean = token_keepalive(accounts_dir)
+    if "enabled" in value:
+        if not isinstance(value["enabled"], bool):
+            raise ValueError("保活开关 enabled 必须是 true 或 false")
+        clean["enabled"] = value["enabled"]
+    if "lead_hours" in value:
+        lead = _token_keepalive_hours_ok(value["lead_hours"], 1, 336)
+        if lead is None:
+            raise ValueError("到期提前量 lead_hours 必须是 1~336 之间的数字（小时）")
+        clean["lead_hours"] = lead
+    if "idle_hours" in value:
+        idle = _token_keepalive_hours_ok(value["idle_hours"], 1, 168)
+        if idle is None:
+            raise ValueError("滚动轮换间隔 idle_hours 必须是 1~168 之间的数字（小时）")
+        clean["idle_hours"] = idle
+    if "spacing_seconds" in value:
+        spacing = _token_keepalive_spacing_ok(value["spacing_seconds"])
+        if spacing is None:
+            raise ValueError("最小刷新间隔 spacing_seconds 必须是 3~300 的整数（秒）")
+        clean["spacing_seconds"] = spacing
+    with _lock:
+        data = load(accounts_dir)
+        data[TOKEN_KEEPALIVE_KEY] = dict(clean)
+        save(accounts_dir, data)
+    return clean

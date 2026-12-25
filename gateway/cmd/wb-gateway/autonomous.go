@@ -447,6 +447,7 @@ func runDisk(ctx context.Context, args []string, output io.Writer) (result error
 	}
 	stopped := make(chan struct{})
 	go func() { defer close(stopped); w.watch(c) }()
+	go runKeepaliveLoop(c, &w)
 	defer func() { cancel(); <-stopped }()
 	// Only a ready management worker can confirm a portable update.
 	appVersion := os.Getenv("WB_UPGRADE_VERSION")

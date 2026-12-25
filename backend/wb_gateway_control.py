@@ -232,6 +232,22 @@ class GatewayControl:
                           unresolved=counts["unresolved"], blocked=self.native.blocked)
         return result
 
+    def token_keepalive_status(self):
+        if not self.managed_panel:
+            raise ValueError("managed panel required")
+        result = self._admin("/keepalive-status", 2)
+        if result.get("epoch") != self.epoch:
+            raise ValueError("gateway epoch mismatch")
+        return result
+
+    def token_keepalive_run(self):
+        if not self.managed_panel:
+            raise ValueError("managed panel required")
+        result = self._admin("/keepalive-run", 5, {"epoch": self.epoch})
+        if result.get("epoch") != self.epoch:
+            raise ValueError("gateway epoch mismatch")
+        return result
+
     def _ready(self, payload, handler):
         major = payload.get("protocol_major")
         minor = payload.get("protocol_minor", 0)

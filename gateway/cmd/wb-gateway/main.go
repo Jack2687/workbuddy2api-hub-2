@@ -212,6 +212,11 @@ func (g *gateway) admin(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"ok": true, "epoch": g.cfg.Epoch})
 		// Let the authenticated action return before draining the public listener.
 		time.AfterFunc(700*time.Millisecond, func() { g.beginDrain(0) })
+	case r.Method == "GET" && r.URL.Path == "/keepalive-status" && g.deep != nil:
+		json.NewEncoder(w).Encode(mergeKeepaliveStatus(g.deep.keepaliveState(), g.cfg.Epoch))
+	case r.Method == "POST" && r.URL.Path == "/keepalive-run" && g.deep != nil:
+		g.deep.keepaliveState().requestRun()
+		json.NewEncoder(w).Encode(map[string]any{"ok": true, "epoch": g.cfg.Epoch, "queued": true})
 	case r.Method == "POST" && g.panel != nil && (r.URL.Path == "/reload" || r.URL.Path == "/restart-panel"):
 		if r.URL.Path == "/reload" {
 			g.panel.watcher.mu.Lock()
