@@ -1003,6 +1003,7 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 			}
 			plan.EchoModel = requested
 			plan.LogicalModel = model
+			plan.Realm = a.Realm
 			plan.Redact = redact
 			plan.Upstream.URL = a.URL
 			plan.Upstream.Proxy = a.Proxy

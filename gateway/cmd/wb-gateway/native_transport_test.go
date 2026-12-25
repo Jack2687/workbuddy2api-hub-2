@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"workbuddy2api-hub/wb-gateway/internal/dispatch"
 	"workbuddy2api-hub/wb-gateway/internal/ledger"
 )
 
@@ -801,5 +802,58 @@ func TestNativeModePassesErrorDetailsAndStopsUnsafeRetry(t *testing.T) {
 				t.Fatalf("retry_after=%v want=%v", finishMsg["retry_after"], tc.wantRA)
 			}
 		})
+	}
+}
+
+func TestDeepEngine6004RecordsRealmInLimitEvents(t *testing.T) {
+	reset := time.Now().UTC().Add(90 * time.Minute).Truncate(time.Second)
+	stamp := reset.In(time.FixedZone("UTC+8", 8*60*60)).Format("2006-01-02 15:04:05")
+	body := `{"code":6004,"msg":"usage exceeds frequency limit, but don't worry, your usage will reset at ` + stamp + ` UTC+8, alternatively, you can switch to another model"}`
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = io.WriteString(w, body)
+	}))
+	defer upstream.Close()
+
+	g := newGateway(bootstrap{Token: "local", Epoch: "test-realm", Internal: "http://127.0.0.1:1", NativeRoutes: []string{"chat"}})
+	defer g.transport.CloseIdleConnections()
+	defer g.upstream.CloseIdleConnections()
+	d := mediaEngine(t, mediaDB(t), "test-realm")
+	d.standalone = true
+	g.deep = d
+	file := filepath.Join(t.TempDir(), "settings.json")
+	p := &deepPolicy{Settings: file, Default: "intl"}
+	p.Digest = saveAuthority(t, file, map[string]int{"limit": 0, "account": 0})
+	p.WaitMS = 100
+	p.Keys = []dispatch.Key{{Enabled: true, Secret: "synthetic", ID: "key"}}
+	p.Accounts = []dispatch.Account{
+		{Enabled: true, UID: "intl-acct-1", Realm: "intl", Models: []string{"deepseek-v4.1-flash"}, URL: upstream.URL, Headers: map[string]string{"Authorization": "Bearer mock"}},
+	}
+	if !d.install(p) {
+		t.Fatal("install")
+	}
+
+	r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"deepseek-v4.1-flash","messages":[{"role":"user","content":"hi"}]}`))
+	r.Header.Set("Authorization", "Bearer synthetic")
+	rec := httptest.NewRecorder()
+	g.deepRequest(rec, r, "chat")
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	raw, err := d.store.ReadAuxiliary("limit-events.jsonl")
+	if err != nil {
+		t.Fatalf("ReadAuxiliary: %v", err)
+	}
+	var ev struct {
+		Account string `json:"account"`
+		Realm   string `json:"realm"`
+		Model   string `json:"model"`
+	}
+	if err := json.Unmarshal(bytes.TrimSpace(raw), &ev); err != nil {
+		t.Fatalf("unmarshal %q: %v", raw, err)
+	}
+	if ev.Account != "intl-acct-1" || ev.Realm != "intl" || ev.Model != "deepseek-v4.1-flash" {
+		t.Fatalf("limit-events mismatch: %+v", ev)
 	}
 }
