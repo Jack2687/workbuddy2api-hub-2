@@ -2483,13 +2483,6 @@ def _import_one_credential(cfg, item):
     acct = _finish_login(cfg, doc)
     pool = pool_for(cfg["accounts_dir"], trigger_auto=False)
     changed = False
-    slot_val = str(item.get("proxy_slot") or item.get("proxySlot") or "").strip()
-    if slot_val:
-        with acct._lock:
-            acct.proxy_slot = slot_val
-            acct.auth["proxySlot"] = slot_val
-            acct.auth = save_auth(pool.accounts_dir, acct.auth)
-        pool.apply_proxy_slots()
     if item.get("note"):
         pool.set_note(acct.uid, item.get("note"))
         changed = True
@@ -4817,7 +4810,6 @@ def export_accounts(config, uids=None):
             "refresh_token": auth.get("refresh_token") or "",
             "expires_at": auth.get("expires_at") or 0,
             "client_device_id": auth.get("client_device_id") or "",
-            "proxy_slot": acct.proxy_slot,
             "note": acct.note,
             "group": acct.group,
             "weight": int(acct.weight or 1),

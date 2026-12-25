@@ -1,5 +1,6 @@
 import re
 import base64
+import copy
 from contextlib import contextmanager, nullcontext
 import datetime
 import hashlib
@@ -1591,6 +1592,17 @@ class Account(object):
         cooldown for inspection. The local credential file must not: save()
         strips RUNTIME_ONLY_FIELDS before writing.
         """
+        with self._throttle_lock:
+            last_error = self.last_error
+            cooldown_until = self.cooldown_until
+            account_banned = bool(self.account_banned)
+            banned_at = self.banned_at
+            model_caps = {mid: dict(entry) for mid, entry in self.model_caps.items()}
+            refresh_revoked = bool(self.refresh_revoked)
+            last_auth_error = self.last_auth_error
+            last_auth_error_at = self.last_auth_error_at
+        with self._balance_lock:
+            credits_copy = copy.deepcopy(self.credits)
         return {
             "uid": self.uid,
             "nickname": self.nickname,
@@ -1617,15 +1629,15 @@ class Account(object):
             "group": self.group,
             "disabledModels": list(self.disabled_models),
             "poolScope": self.pool_scope,
-            "lastError": self.last_error,
-            "cooldownUntil": self.cooldown_until,
+            "lastError": last_error,
+            "cooldownUntil": cooldown_until,
             # 持久化：上游账号封禁按小时到工作日计，重启后仍然成立（见
             # note_restricted）。导入侧不认这个字段，换机器不会把账号一起停掉。
-            "accountBanned": bool(self.account_banned),
-            "bannedAt": self.banned_at,
+            "accountBanned": account_banned,
+            "bannedAt": banned_at,
             # 保留旧字段供老版本读取；新版本不再用它表达封禁状态。
             "restrictedUntil": 0.0,
-            "credits": self.credits,
+            "credits": credits_copy,
             # 账号档位（#505）。持久化：一天一次的计费摘要结论，重启后仍然
             # 有效；导入到另一台机器时按 VOLATILE_FIELDS 丢掉，不把上一台
             # 机器的档位当成结论。
@@ -1634,10 +1646,10 @@ class Account(object):
             "lastDailyChat": self.last_daily_chat,
             "lastActivityReport": self.last_activity_report,
             # 持久化：6004 的恢复时间是上游给的事实，重启后仍然成立（见 __init__）。
-            "modelCaps": {mid: dict(entry) for mid, entry in self.model_caps.items()},
-            "refreshRevoked": bool(self.refresh_revoked),
-            "lastAuthError": self.last_auth_error,
-            "lastAuthErrorAt": self.last_auth_error_at,
+            "modelCaps": model_caps,
+            "refreshRevoked": refresh_revoked,
+            "lastAuthError": last_auth_error,
+            "lastAuthErrorAt": last_auth_error_at,
         }
 
     def _throttle_snapshot(self, now):
@@ -4974,6 +4986,9 @@ class SessionAffinity(object):
             if len(self.bindings) >= self.max_entries:
                 self.bindings = {k: v for k, v in self.bindings.items()
                                  if v and v[0][1] > now}
+                while key not in self.bindings and len(self.bindings) >= self.max_entries:
+                    oldest_key = min(self.bindings, key=lambda k: self.bindings[k][0][1])
+                    self.bindings.pop(oldest_key, None)
             entries = [entry for entry in (self.bindings.get(key) or [])
                        if entry[0] != uid]
             entries.insert(0, (uid, now + self.ttl))
@@ -5291,6 +5306,7 @@ class AccountPool(object):
         self._manual_weights = {}
         # 临期层最近 60 秒的选择记录：[(stamp, uid)]，用于份额上限。
         self._expiry_pick_log = []
+        self._expiry_lock = threading.Lock()
         self.expiring_today_first = False
         # 页内轮转（超限对话）的每页游标，键是 (页号, 页大小)；整池轮转仍用
         # _cursor，两条轮转互不挪动对方的位置。派生值，不落盘。
@@ -5421,7 +5437,8 @@ class AccountPool(object):
                     account.enabled = False
                     account.tasks_enabled = False
                 if not account.credits and existing.credits:
-                    account.credits = existing.credits
+                    with existing._balance_lock:
+                        account.credits = copy.deepcopy(existing.credits)
                 # 重新登录 / 扫码换 token 不该丢掉已经读到的档位（#505）。
                 if not account.tier and existing.tier:
                     account.apply_tier(existing.tier)
@@ -5523,7 +5540,7 @@ class AccountPool(object):
             seen.add(uid)
         return preview
 
-    def import_rows(self, rows, realm=None, overwrite=False):
+    def import_rows(self, rows, realm=None, overwrite=False, default_disabled=False):
         """Add accounts from exported/foreign rows.
 
         Returns a report dict:
@@ -5554,6 +5571,10 @@ class AccountPool(object):
             if existing and not overwrite:
                 skipped.append({"uid": uid, "reason": "already exists"})
                 continue
+
+            if default_disabled:
+                kwargs["enabled"] = False
+                kwargs["tasksEnabled"] = False
 
             try:
                 self.add(Account(kwargs))
@@ -6220,25 +6241,26 @@ class AccountPool(object):
         # expiring_share_cap%（0 = 不限）。只挡「已经吃满」的账号，窗口内其他
         # 账号照常接单；如果全被挡（cap 设得极小）就放行，绝不空转。
         now = time.time()
-        log = self._expiry_pick_log
-        while log and log[0][0] <= now - 60.0:
-            log.pop(0)
-        total = len(log)
-        if len(ready) > 1 and total > 0:
-            allowed = []
-            for account in ready:
-                cap = int(getattr(account, "expiring_share_cap", 0) or 0)
-                if cap <= 0:
-                    allowed.append(account)
-                    continue
-                used = sum(1 for _stamp, uid in log if uid == account.uid)
-                if (used + 1) * 100.0 <= cap * (total + 1):
-                    allowed.append(account)
-            if allowed:
-                ready = allowed
-        picked = self._weighted_pick(ready)
-        if picked is not None:
-            self._expiry_pick_log.append((now, picked.uid))
+        with self._expiry_lock:
+            log = self._expiry_pick_log
+            while log and log[0][0] <= now - 60.0:
+                log.pop(0)
+            total = len(log)
+            if len(ready) > 1 and total > 0:
+                allowed = []
+                for account in ready:
+                    cap = int(getattr(account, "expiring_share_cap", 0) or 0)
+                    if cap <= 0:
+                        allowed.append(account)
+                        continue
+                    used = sum(1 for _stamp, uid in log if uid == account.uid)
+                    if (used + 1) * 100.0 <= cap * (total + 1):
+                        allowed.append(account)
+                if allowed:
+                    ready = allowed
+            picked = self._weighted_pick(ready)
+            if picked is not None:
+                self._expiry_pick_log.append((now, picked.uid))
         return picked
 
     def _expiry_weight(self, account):
@@ -6879,6 +6901,8 @@ def account_to_export(account):
     # Keep the credential and identity; drop nothing, but mark the file source
     # so a re-import on the same machine does not look like a desktop import.
     data.pop("path", None)
+    data.pop("proxy", None)
+    data.pop("proxySlot", None)
     return data
 
 
@@ -7051,7 +7075,8 @@ def normalise_import_row(row, realm=None):
         "expiresAt": (0 if api_key
                       else normalize_epoch(pick("expiresAt")) or jwt_exp(token)),
         "source": str(pick("source") or (SOURCE_API_KEY if api_key else "import")),
-        "proxySlot": str(pick("proxySlot") or pick("proxy_slot") or "").strip(),
+        # Drop imported proxy bindings; overwrite preserves the local binding in AccountPool.add().
+        "proxySlot": "",
         "note": note,
         "group": str(pick("group") or "").strip()[:64],
         "weight": weight,

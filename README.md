@@ -5,7 +5,7 @@
 > [!IMPORTANT]
 > **项目说明**：本项目为原仓库 `ardeyouxipianyi/workbuddy2api-hub` 原作者继续开发与持续维护的后续版本。
 >
-> **官方交流群**：[https://t.me/wb2apihub](https://t.me/wb2apihub)
+> **官方交流群**：[https://t.me/wb2api_hub](https://t.me/wb2api_hub)
 >
 > **赞助与合作**：诚邀赞助本项目持续开发与维护，欢迎联系 [ardeyouxipianyi@gmail.com](mailto:ardeyouxipianyi@gmail.com)，或通过官方交流群联系。
 >
@@ -202,7 +202,7 @@ export PYTHONPATH=backend   # PowerShell: $env:PYTHONPATH = "backend"
 python -X utf8 tests/run_all.py
 ```
 
-- 400 个套件：304 个 Python + 96 个 JS（`node` 须在 `PATH` 上）。
+- 402 个套件：305 个 Python + 97 个 JS（`node` 须在 `PATH` 上）。
 - 完整版本更新历史请参阅 [**docs/CHANGELOG.md**](https://github.com/niyouqianma/workbuddy2api-hub/blob/main/docs/CHANGELOG.md)。
 
 ---

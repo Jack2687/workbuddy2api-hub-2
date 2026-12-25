@@ -4715,6 +4715,7 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '补算：这条请求发生在该策略取到之前，用之后第一次取到的价补算': 'back-filled: this request happened before the policy was fetched, so it is priced with the first price fetched afterwards',
     '覆盖': 'Overwrite',
     '覆盖同 UID 账号': 'Overwrite same-UID accounts',
+    '导入后默认停用': 'Disable after import',
     '视觉': 'Vision',
     '解码密钥已就绪（keyId': 'Decryption key ready (keyId',
     '触发失败:': 'Trigger failed:',
@@ -6666,6 +6667,7 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     "若要覆盖已存在的账号，请勾选下方「覆盖同 UID 账号」。": "若要覆蓋已存在的帳號，請勾選下方「覆蓋同 UID 帳號」。",
     "行日志": "行日誌",
     "覆盖同 UID 账号": "覆蓋同 UID 帳號",
+    "导入后默认停用": "匯入後預設停用",
     "解码密钥已就绪（keyId": "解碼金鑰已就緒（keyId",
     "计，默认 5 分钟；填 0 表示不自动刷新（仍可用「立即取价」手动取一次）。": "計，預設 5 分鐘；填 0 表示不自動重新整理（仍可用「立即取價」手動取一次）。",
     "设备码:": "裝置碼:",
@@ -12014,6 +12016,7 @@ footer .log-path summary{cursor:pointer;color:var(--accent)}
     background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
 }
 .acct-col-grip{display:none}
+.acct-col-grip[hidden]{display:none!important}
 @media (min-width:641px){
   :is(#accounts,#raccoonAccounts) table.account-cards thead th:not(:first-child),
   #codeartsAccounts table.codearts-table thead th:not(:first-child),
@@ -16502,6 +16505,10 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         <input type="checkbox" id="importOverwrite" style="margin:0">
         覆盖同 UID 账号
       </label>
+      <label class="sec" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
+        <input type="checkbox" id="importDefaultDisabled" style="margin:0">
+        导入后默认停用
+      </label>
       <span style="flex:1"></span>
       <button class="sec" onclick="closeImport()">取消</button>
       <button id="btnImportCommit" class="primary" onclick="commitImport(this)" disabled>确认导入</button>
@@ -19745,9 +19752,15 @@ async function refreshModelCatalog(btn){
   }
 }
 
+let _loadModelsSeq = 0;
+let _modelsLoadedRealm = '';
 async function loadModels(){
+  const reqRealm = window.VIEW_REALM;
+  const seq = ++_loadModelsSeq;
   try{
-    const r = await getJSON('/v1/models?realm=' + encodeURIComponent(window.VIEW_REALM));
+    const r = await getJSON('/v1/models?realm=' + encodeURIComponent(reqRealm));
+    if(seq !== _loadModelsSeq || reqRealm !== window.VIEW_REALM) return;
+    _modelsLoadedRealm = reqRealm;
     const list = r.data || [];
     window.MODELS_DATA = list;
     if(typeof refreshModelFallbackOptions === 'function') refreshModelFallbackOptions();
@@ -21799,8 +21812,8 @@ const SORT_DENY_TABLES = new Set(['recent', 'desktopScanBody', 'creditsModalCont
    下标 = 表头列序号。'num' 取单元格里的数字，'text' 按文本比，null = 该列不排
    （下拉框、按钮、拼给人看的标签串）。 */
 const SORT_COL_KINDS = {
-  // 末列「对外名称」是输入框（控件列不参与排序），登记成 null。
-  modelsTable:      ['text', 'text', 'text', 'num', 'text', 'num', 'num', 'text', 'text', 'text', null],
+  // 列顺序与 #modelsTable <thead> 12 列严格一致；思考控制 / 连通性 / 对外名称为控件列（null）。
+  modelsTable:      ['text', 'text', 'text', 'num', 'text', 'num', 'num', 'text', null, 'text', null, null],
   growthTable:      ['text', 'text', 'num', 'num', 'text'],
   // 时间列是 ISO 串，字典序就是时间序，不必另给排序值。
   creditHistoryTable: ['text', 'text', 'text', 'num', 'num'],
@@ -24281,7 +24294,7 @@ function accountGroupHeaderRow(name, rows){
       + '<button class="sec mini" onclick="a2AccountGroupAction(this, \'disable\')">本组停用</button>'
       + '<button class="sec mini" onclick="a2AccountGroupAction(this, \'focus\')">只看此组</button>'
     : '<span class="acct-group-count">未归组的账号没有服务端分组，先给它们设一个分组</span>';
-  return '<tr class="acct-group-row" data-group="' + key + '"><td colspan="15">'
+  return '<tr class="acct-group-row" data-group="' + key + '"><td colspan="17">'
     + '<div class="acct-group-head">'
     +   '<button type="button" class="acct-group-toggle" aria-expanded="' + (collapsed ? 'false' : 'true') + '"'
     +     ' onclick="a2AccountGroupAction(this, \'toggle\')">'
@@ -25439,13 +25452,20 @@ function setImportMode(mode){
   }
 }
 
+function isSyntheticGroupValue(v){
+  const s = String(v || '');
+  return s === ACCT_GROUP_NONE || s.indexOf(ACCT_GROUP_EXCLUDE_PREFIX) === 0;
+}
 function openImport(){
   const m = document.getElementById('importModal');
   const ow = document.getElementById('importOverwrite');
+  const dis = document.getElementById('importDefaultDisabled');
   const group = document.getElementById('importGroup');
   const paste = document.getElementById('importPasteInput');
   if(ow) ow.checked = false;
-  if(group) group.value = String(ACCOUNT_FILTERS.group || '');
+  if(dis) dis.checked = false;
+  const curGroup = String(ACCOUNT_FILTERS.group || '');
+  if(group) group.value = isSyntheticGroupValue(curGroup) ? '' : curGroup;
   // 粘贴框里是账号本身，等同于凭证：每次开关都清空，不留在 DOM 里。
   if(paste) paste.value = '';
   if(m) m.classList.add('show');
@@ -25693,15 +25713,18 @@ function renderImportPreview(filename, res, total){
 async function commitImport(btn){
   if(!importRows) return;
   const ow = document.getElementById('importOverwrite');
+  const dis = document.getElementById('importDefaultDisabled');
   const overwrite = !!(ow && ow.checked);
+  const defaultDisabled = !!(dis && dis.checked);
   const group = String((document.getElementById('importGroup') || {}).value || '').trim();
   const rows = importRows.slice();
   if(overwrite && !(await (typeof wbConfirm === 'function' ? wbConfirm('将覆盖同 UID 的现有账号（含其凭证），确定继续？') : confirm('将覆盖同 UID 的现有账号（含其凭证），确定继续？')))) return;
 
   if(btn){ btn.disabled = true; btn.textContent = '导入中...'; }
   try{
-    const r = await postJSON('/accounts/import',
-      {data: rows, overwrite: overwrite, group: group});
+    const reqBody = {data: rows, overwrite: overwrite, group: group};
+    if(defaultDisabled) reqBody.defaultDisabled = true;
+    const r = await postJSON('/accounts/import', reqBody);
     const res = r.result || {};
     const n = (res.added || []).length + (res.updated || []).length;
     toast('导入完成：新增 ' + (res.added || []).length
@@ -33437,6 +33460,19 @@ async function saveSingleKey(index, btn){
     return;
   }
 
+  const snapshot = {
+    name: row.name,
+    realm: row.realm,
+    models: Array.isArray(row.models) ? row.models.slice() : row.models,
+    accounts: Array.isArray(row.accounts) ? row.accounts.slice() : row.accounts,
+    concurrency_limit: row.concurrency_limit,
+    daily_token_limit: row.daily_token_limit,
+    credit_limit: row.credit_limit,
+    enabled: row.enabled,
+    _creditRemain: row._creditRemain,
+    key: row.key,
+    _editing: row._editing,
+  };
   row.name = name || '未命名';
   row.realm = realm;
   row.models = Array.isArray(row.models) ? row.models.slice() : [];
@@ -33460,14 +33496,21 @@ async function saveSingleKey(index, btn){
   }
   row._creditRemain = !!(creditRemain && creditRemain.checked);
   if(keyVal) row.key = keyVal;
-  row._editing = false;
 
   if(btn) btn.disabled = true;
+  let ok = false;
   try {
-    if(!await saveApiKeys(btn, row.id ? [row] : API_KEY_ROWS.filter(r => !r.id))) return;
-    toast('API Key [' + row.name + '] 已保存', 'ok');
+    ok = !!(await saveApiKeys(btn, row.id ? [row] : API_KEY_ROWS.filter(r => !r.id)));
+    if(ok){
+      row._editing = false;
+      if(typeof renderKeyRows === 'function') renderKeyRows();
+      toast('API Key [' + row.name + '] 已保存', 'ok');
+    }
   } catch(e){
     toast('保存失败: ' + e.message, 'bad');
+  } finally {
+    if(!ok) Object.assign(row, snapshot);
+    if(btn) btn.disabled = false;
   }
 }
 
@@ -33651,28 +33694,36 @@ async function saveApiKeys(btn, onlyRows){
   // Several callers save without going through a button (saveSingleKey,
   // toggleKeyRow, removeKeyRow), so a missing button must not abort the save.
   if(btn) btn.disabled = true;
+  let saved = false;
   try {
     await postJSON('/settings/save', {
       api_keys: payload,
       deleted_api_key_ids: partial ? [] : DELETED_KEY_IDS.slice(),
     });
     if(!partial) DELETED_KEY_IDS = [];
+    saved = true;
     toast('已保存 ' + payload.length + ' 个 Key', 'ok');
-    // Reload before returning: the next edit must start from the ids the
-    // server just minted, or a quick second save would resubmit the rows with
-    // empty ids and duplicate them.
-    await loadSettings();
-    if(unsentDrafts.length){
-      API_KEY_ROWS = API_KEY_ROWS.concat(unsentDrafts);
-      if(typeof renderKeyRows === 'function') renderKeyRows();
-    }
-    return true;
   } catch(e) {
     toast('保存失败: ' + e.message, 'bad');
     return false;
   } finally {
     if(btn) btn.disabled = false;
   }
+  if(saved){
+    // Reload before returning so subsequent edits see server-minted IDs, but
+    // never report a completed save as failed when only the refresh errors.
+    try {
+      await loadSettings();
+      if(unsentDrafts.length){
+        API_KEY_ROWS = API_KEY_ROWS.concat(unsentDrafts);
+        if(typeof renderKeyRows === 'function') renderKeyRows();
+      }
+    } catch(e) {
+      console.warn('saveApiKeys reload failed:', e);
+      toast('已保存，但刷新列表失败，请手动刷新页面以免重复提交', 'warn');
+    }
+  }
+  return true;
 }
 
 let PROXY_SLOTS = [];
@@ -34202,10 +34253,15 @@ function switchMainTab(tab){
       else runResize();
     }
   }
-  if(tab === 'gateway' && typeof initAcctColResize === 'function'){
-    var runModelResize = function(){ initAcctColResize('models'); };
-    if(typeof requestAnimationFrame === 'function') requestAnimationFrame(runModelResize);
-    else runModelResize();
+  if(tab === 'gateway'){
+    if(PANEL_READY && _modelsLoadedRealm !== window.VIEW_REALM && typeof loadModels === 'function'){
+      loadModels();
+    }
+    if(typeof initAcctColResize === 'function'){
+      var runModelResize = function(){ initAcctColResize('models'); };
+      if(typeof requestAnimationFrame === 'function') requestAnimationFrame(runModelResize);
+      else runModelResize();
+    }
   }
   // Remember the page across reloads. The URL is updated so the address bar
   // matches what is on screen and a copied link reopens the same page;
@@ -42810,8 +42866,9 @@ function quickMatches(items, query){
     var srcGrp = document.getElementById('accountGroupFilter');
     var dl = document.getElementById('a2EditGroupList');
     if(dl && srcGrp){
-      dl.innerHTML = Array.from(srcGrp.options).filter(function(o){ return !!o.value; })
-        .map(function(o){ return '<option value="' + o.value.replace(/"/g, '&quot;') + '">'; }).join('');
+      dl.innerHTML = Array.from(srcGrp.options)
+        .filter(function(o){ return !!o.value && !isSyntheticGroupValue(o.value); })
+        .map(function(o){ return '<option value="' + esc(o.value) + '">'; }).join('');
     }
     var slotSel = document.getElementById('a2EditProxySlot');
     if(slotSel){

@@ -607,6 +607,10 @@ def _open_upstream(payload, session_key, realm, prebuilt_body, allow_product_swi
                         last_429_detail = detail
                         continue
                     reset_at = app.parse_rate_limit_reset(detail)
+                    if reset_at is None:
+                        retry_until = app.parse_retry_after(getattr(exc, "headers", None))
+                        if retry_until is not None:
+                            reset_at = retry_until
                     if app.rate_limit_is_credit_exhausted(detail):
                         until = account.note_balance_cooled(
                             "HTTP 429 (credits exhausted)", detail=detail)

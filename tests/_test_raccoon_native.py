@@ -723,12 +723,16 @@ class RaccoonNativeTests(unittest.TestCase):
         for u in ("rc-101", "rc-102", "rc-103"):
             R.set_proxy_slot(cfg, u, "")
 
-        # Export & round-trip import preserves metadata
+        # Export & round-trip import preserves metadata without proxy fields
+        R.set_proxy_slot(cfg, "rc-102", "slot-a")
         exp = R.export_accounts(cfg, uids=["rc-102"])
+        R.set_proxy_slot(cfg, "rc-102", "")
         self.assertEqual(exp["count"], 1)
         self.assertEqual(exp["accounts"][0]["group"], "team-a")
         self.assertEqual(exp["accounts"][0]["weight"], 8)
         self.assertEqual(exp["accounts"][0]["disabled_models"], ["raccoon-work"])
+        self.assertNotIn("proxy_slot", exp["accounts"][0])
+        self.assertNotIn("proxy", exp["accounts"][0])
 
         # HTTP parity routes
         from unittest import mock
@@ -774,13 +778,19 @@ class RaccoonNativeTests(unittest.TestCase):
             self.assertIsNone(pool.get("rc-101"))
             self.assertIsNotNone(pool.get("rc-102"))
 
-            # Re-import exported rc-102 JSON cleanly restores fields
+            # Re-import exported rc-102 JSON cleanly restores fields and ignores proxy fields
             R.remove(cfg, "rc-102")
-            R.import_credentials(cfg, {"input": json.dumps(exp)})
+            exp_with_proxy = json.loads(json.dumps(exp))
+            exp_with_proxy["accounts"][0]["proxy_slot"] = "slot-a"
+            exp_with_proxy["accounts"][0]["proxySlot"] = "slot-a"
+            exp_with_proxy["accounts"][0]["proxy"] = "http://127.0.0.1:8080"
+            R.import_credentials(cfg, {"input": json.dumps(exp_with_proxy)})
             re_a2 = R.pool_for(self.accounts_dir, trigger_auto=False).get("rc-102")
             self.assertEqual(re_a2.group, "team-a")
             self.assertEqual(re_a2.weight, 8)
             self.assertEqual(re_a2.disabled_models, ["raccoon-work"])
+            self.assertEqual(re_a2.proxy_slot, "")
+            self.assertEqual(re_a2.proxy, "")
 
     def test_12_admin_auth_error_returns_502_not_401(self):
         import http.client

@@ -733,8 +733,9 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 	}
 	videoRead := routeName == "video" && strings.HasPrefix(strings.TrimPrefix(r.URL.Path, "/v1"), "/videos/")
 	owner, _ := r.Context().Value(pinnedAccount{}).(string)
+	videoRealm := ""
 	if videoRead {
-		owner, model = deepMediaVideoTarget(d, r)
+		owner, model, videoRealm = deepMediaVideoTarget(d, r)
 		if owner == "" {
 			reject(404, "video task not found")
 			return
@@ -798,7 +799,11 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 			realm = candidates[candidateIndex]
 			model = routeModel(p, requested, realm)
 		} else if realm == "" {
-			realm = p.Default
+			if videoRead && videoRealm != "" {
+				realm = videoRealm
+			} else {
+				realm = p.Default
+			}
 		}
 		if d.blocked.Load() && !isFreeModelPolicyRealm(p, model, realm) {
 			return dispatch.Config{}, dispatch.Input{}, errors.New("policy changed")

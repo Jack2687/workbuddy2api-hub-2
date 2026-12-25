@@ -708,3 +708,98 @@ func TestNoSocketThroughProxyIsDefinitiveFailure(t *testing.T) {
 		t.Fatalf("result=%q dials=%d", result.kind, calls.Load())
 	}
 }
+
+func TestUpstreamCapResetParsesJSONResetAt(t *testing.T) {
+	want := time.Unix(1798124706, 0).UTC()
+	for _, body := range []string{
+		`{"code":6004,"resetAt":1798124706}`,
+		`{"code":6004,"reset_at":1798124706000}`,
+		`{"code":6004,"extra":{"resetAt":1798124706}}`,
+	} {
+		got, ok := upstreamCapReset([]byte(body))
+		if !ok || !got.Equal(want) {
+			t.Fatalf("body=%s got=%v ok=%v want=%v", body, got, ok, want)
+		}
+	}
+}
+
+func TestNativeModePassesErrorDetailsAndStopsUnsafeRetry(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		status    int
+		headers   map[string]string
+		body      string
+		wantRetry int32
+		wantCode  float64
+		wantReset float64
+		wantRA    float64
+	}{
+		{
+			name:      "403-11140-no-retry",
+			status:    403,
+			body:      `{"code":11140,"msg":"banned"}`,
+			wantRetry: 0,
+			wantCode:  11140,
+		},
+		{
+			name:      "500-with-choices-no-retry",
+			status:    500,
+			body:      `{"choices":[{"delta":{}}],"error":{"message":"late"}}`,
+			wantRetry: 0,
+		},
+		{
+			name:      "429-6004-forwards-reset-and-retry-after",
+			status:    429,
+			headers:   map[string]string{"Retry-After": "90"},
+			body:      `{"code":6004,"resetAt":1798124706}`,
+			wantRetry: 1,
+			wantCode:  6004,
+			wantReset: 1798124706,
+			wantRA:    90,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				io.Copy(io.Discard, r.Body)
+				w.Header().Set("Content-Type", "application/json")
+				for k, v := range tc.headers {
+					w.Header().Set(k, v)
+				}
+				w.WriteHeader(tc.status)
+				io.WriteString(w, tc.body)
+			}))
+			defer up.Close()
+			p := transportPlan(up.URL, false)
+			var retries atomic.Int32
+			var finishMsg map[string]any
+			g := mockGateway(t, func(w http.ResponseWriter, op string, m map[string]any) {
+				switch op {
+				case "prepare":
+					json.NewEncoder(w).Encode(p)
+				case "retry_decision":
+					retries.Add(1)
+					io.WriteString(w, `{"decision":"stop"}`)
+				case "finish":
+					finishMsg = m
+					io.WriteString(w, `{"status":"committed"}`)
+				}
+			}, nil)
+			_ = transportRequest(g, "/v1/chat/completions", `{"model":"mock"}`)
+			if retries.Load() != tc.wantRetry {
+				t.Fatalf("retries=%d want=%d", retries.Load(), tc.wantRetry)
+			}
+			if finishMsg == nil {
+				t.Fatal("missing finish")
+			}
+			if tc.wantCode > 0 && finishMsg["error_code"] != tc.wantCode {
+				t.Fatalf("error_code=%v want=%v", finishMsg["error_code"], tc.wantCode)
+			}
+			if tc.wantReset > 0 && finishMsg["reset_at"] != tc.wantReset {
+				t.Fatalf("reset_at=%v want=%v", finishMsg["reset_at"], tc.wantReset)
+			}
+			if tc.wantRA > 0 && finishMsg["retry_after"] != tc.wantRA {
+				t.Fatalf("retry_after=%v want=%v", finishMsg["retry_after"], tc.wantRA)
+			}
+		})
+	}
+}
