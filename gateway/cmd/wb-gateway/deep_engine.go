@@ -1156,7 +1156,16 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 			break
 		}
 		sw := streamWriter{&written}
+		sessionBound := false
 		emitFrame := func(frame []byte) error {
+			// attempt() only emits after upstream returned HTTP 200 and produced a
+			// response frame. Bind right now instead of waiting for stream EOF so
+			// concurrent same-session requests, CarryFrom and the NewSession credit
+			// guard see warm affinity during a live stream (like Python urlopen).
+			if !sessionBound {
+				sessionBound = true
+				lease.BindSession()
+			}
 			if written.status == 0 {
 				w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
 				w.Header().Set("Cache-Control", "no-cache")
